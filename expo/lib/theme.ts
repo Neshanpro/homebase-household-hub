@@ -13,36 +13,48 @@ export const hairline = StyleSheet.hairlineWidth;
 // Hex mirror of the RGB channels in global.css — change a token in both places.
 export const palette = {
   light: {
-    background: "#f2f2f7",
-    foreground: "#000000",
+    background: "#f6f6f4",
+    foreground: "#16201b",
     card: "#ffffff",
-    cardForeground: "#000000",
-    primary: "#0040dd",
+    cardForeground: "#16201b",
+    primary: "#1f4d3a",
     primaryForeground: "#ffffff",
-    secondary: "#e5e5ea",
-    secondaryForeground: "#000000",
-    muted: "#e5e5ea",
-    mutedForeground: "#5c5c61",
-    destructive: "#d70015",
+    secondary: "#e7e9e6",
+    secondaryForeground: "#16201b",
+    muted: "#e7e9e6",
+    mutedForeground: "#57625c",
+    destructive: "#b3261e",
     destructiveForeground: "#ffffff",
-    border: "#e7e7e8",
-    input: "#e5e5ea",
+    border: "#dcdfdb",
+    input: "#e7e9e6",
+    door: "#1f4d3a",
+    doorForeground: "#ffffff",
+    doorMuted: "#bed6c9",
+    clay: "#a44825",
+    tile: "#db7c55",
+    tileForeground: "#2b140b",
   },
   dark: {
-    background: "#000000",
-    foreground: "#ffffff",
-    card: "#1c1c1e",
-    cardForeground: "#ffffff",
-    primary: "#409cff",
-    primaryForeground: "#000000",
-    secondary: "#2c2c2e",
-    secondaryForeground: "#ffffff",
-    muted: "#2c2c2e",
-    mutedForeground: "#98989d",
-    destructive: "#ff453a",
-    destructiveForeground: "#000000",
-    border: "#38383a",
-    input: "#2c2c2e",
+    background: "#0e1512",
+    foreground: "#edf2ee",
+    card: "#18211d",
+    cardForeground: "#edf2ee",
+    primary: "#86cda9",
+    primaryForeground: "#0b1a13",
+    secondary: "#222c27",
+    secondaryForeground: "#edf2ee",
+    muted: "#222c27",
+    mutedForeground: "#9ba7a0",
+    destructive: "#f2857c",
+    destructiveForeground: "#2b0a07",
+    border: "#2a342f",
+    input: "#222c27",
+    door: "#1b3f31",
+    doorForeground: "#ffffff",
+    doorMuted: "#b0ccbe",
+    clay: "#e89670",
+    tile: "#db7c55",
+    tileForeground: "#2b140b",
   },
 } as const;
 
@@ -88,3 +100,14 @@ export const navigationThemes: Record<ColorScheme, Theme> = {
   light: navigationTheme("light", DefaultTheme),
   dark: navigationTheme("dark", DarkTheme),
 };
+
+// The display face (a house-number plate's sturdy round numerals); reading text stays the system face.
+export const display = { semibold: "Gabarito_600SemiBold", bold: "Gabarito_700Bold", heavy: "Gabarito_800ExtraBold" } as const;
+
+/** Depth for a surface that floats or holds the main thing: a faint ring and a low, close shadow of the ink. */
+export function useDepth() {
+  const dark = useAppColorScheme() === "dark";
+  return dark
+    ? { borderWidth: hairline, borderColor: "rgba(255,255,255,0.10)" }
+    : { borderWidth: hairline, borderColor: "rgba(22,32,27,0.07)", boxShadow: "0 1px 2px rgba(22,32,27,0.05), 0 8px 20px rgba(22,32,27,0.07)" };
+}

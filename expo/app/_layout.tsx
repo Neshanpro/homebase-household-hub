@@ -1,6 +1,7 @@
 // Gesture handler must load before navigation modules (Expo Router requirement).
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "../global.css";
+import { Gabarito_600SemiBold, Gabarito_700Bold, Gabarito_800ExtraBold, useFonts } from "@expo-google-fonts/gabarito";
 import Constants from "expo-constants";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -17,7 +18,7 @@ import { platformStackOptions } from "../components/native/stackOptions";
 import { OSBridge } from "../components/os/OSBridge";
 import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
-import { navigationThemes, useAppColorScheme } from "../lib/theme";
+import { display, navigationThemes, useAppColorScheme, useThemeColors } from "../lib/theme";
 import { ToastHost } from "../components/ui/Toast";
 
 // Only Quick view has a document; the phone's type check has no DOM types.
@@ -54,9 +55,22 @@ export const unstable_settings = {
   },
 };
 
+const addTitles: Record<string, string> = {
+  duty: "New responsibility",
+  offer: "New offer",
+  promise: "New promise",
+  thanks: "Say thanks",
+  clause: "Add to the agreement",
+  join: "Join a household",
+  household: "Start a household",
+  rename: "Name and number",
+};
+
 export default function RootLayout() {
   const scheme = useAppColorScheme();
   const entranceReady = useEntranceReady();
+  const colors = useThemeColors();
+  const [fontsLoaded, fontsFailed] = useFonts({ Gabarito_600SemiBold, Gabarito_700Bold, Gabarito_800ExtraBold });
 
   useLayoutEffect(() => {
     // Native applies app.json's userInterfaceStyle itself; on web nothing reads it, so seed NativeWind's store.
@@ -71,7 +85,7 @@ export default function RootLayout() {
   }, [scheme]);
 
   // A few milliseconds on Android and web, while storage answers which screens have had their entrance.
-  if (!entranceReady) return null;
+  if (!entranceReady || (!fontsLoaded && !fontsFailed)) return null;
 
   return (
     // Native gesture components need this root, and Expo Router does not provide it.
@@ -90,8 +104,28 @@ export default function RootLayout() {
                     screenOptions={{
                       headerShown: false,
                       ...platformStackOptions,
+                      headerShadowVisible: false,
+                      headerStyle: Platform.OS === "web" ? { backgroundColor: colors.background } : undefined,
+                      headerTitleStyle: { fontFamily: display.bold, color: colors.foreground },
+                      headerTintColor: colors.foreground,
+                      contentStyle: { backgroundColor: colors.background },
                     }}
-                  />
+                  >
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="member/[id]" options={{ headerShown: true, title: "" }} />
+                    <Stack.Screen name="admin" options={{ headerShown: true, title: "Household admin" }} />
+                    <Stack.Screen name="households" options={{ headerShown: true, title: "Your households" }} />
+                    <Stack.Screen
+                      name="add"
+                      options={({ route }) => ({
+                        headerShown: true,
+                        presentation: "formSheet",
+                        sheetAllowedDetents: [0.8],
+                        sheetGrabberVisible: true,
+                        title: addTitles[(route.params as { kind?: string } | undefined)?.kind ?? ""] ?? "New",
+                      })}
+                    />
+                  </Stack>
                 </ExpandHost>
                 <ToastHost />
               </ThemeProvider>

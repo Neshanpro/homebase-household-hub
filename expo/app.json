@@ -1,13 +1,16 @@
 {
   "expo": {
-    "name": "Untitled",
+    "name": "HOMEBASE",
     "slug": "p6f49fc908a93425091a2fe2baa4e2f8b",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": "p6f49fc908a93425091a2fe2baa4e2f8b",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "android",
+      "web"
+    ],
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,
@@ -27,7 +30,11 @@
       "expo-font"
     ],
     "android": {
-      "package": "app.p6f49fc908a93425091a2fe2baa4e2f8b"
+      "package": "app.p6f49fc908a93425091a2fe2baa4e2f8b",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#1F4D3A"
+      }
     }
   }
 }

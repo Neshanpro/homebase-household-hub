@@ -55,6 +55,8 @@ export function FloatingTabBar({
     };
     return o.href !== null && o.tabBarItemStyle?.display !== "none";
   });
+  // Five places share the width evenly instead of each taking a fixed 76 px, so the last one is never cut off.
+  const packed = routes.length > 4;
   return (
     <>
       {/* The scroll edge under the bar: content fades into the ground, so a row never reads through the capsule. */}
@@ -88,6 +90,7 @@ export function FloatingTabBar({
             alignItems: "center",
             gap: 12,
             maxWidth: "100%",
+            width: packed ? "100%" : undefined,
           }}
         >
           <View
@@ -100,6 +103,7 @@ export function FloatingTabBar({
                 padding: 4,
                 gap: 2,
                 flexShrink: 1,
+                flexGrow: packed ? 1 : 0,
                 borderRadius: BAR_HEIGHT / 2,
               },
             ]}
@@ -131,9 +135,10 @@ export function FloatingTabBar({
                   accessibilityLabel={options.tabBarAccessibilityLabel ?? label}
                   onPress={onPress}
                   style={{
-                    minWidth: 76,
+                    minWidth: packed ? 0 : 76,
+                    flex: packed ? 1 : undefined,
                     minHeight: 44,
-                    paddingHorizontal: 14,
+                    paddingHorizontal: packed ? 2 : 14,
                     borderRadius: (BAR_HEIGHT - 8) / 2,
                     alignItems: "center",
                     justifyContent: "center",

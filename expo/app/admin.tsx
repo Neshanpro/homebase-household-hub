@@ -1,0 +1,146 @@
+import { router } from "expo-router";
+import { ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Avatar, Line, NoHouse, Plate, SectionTitle } from "@/components/hb/ui";
+import { MenuButton } from "@/components/native";
+import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/ui/Toast";
+import { firstName, monthYear } from "@/lib/homebase/format";
+import { useHouse } from "@/lib/homebase/hooks";
+import { clearActivity, newInviteCode, removeMember, scoped, setRole } from "@/lib/homebase/logic";
+import { act, restoreExamples } from "@/lib/homebase/store";
+import { readable } from "@/lib/layout";
+import { display, useThemeColors } from "@/lib/theme";
+
+export default function Admin() {
+  const { s, me, household, hid, admin, members } = useHouse();
+  const insets = useSafeAreaInsets();
+  const c = useThemeColors();
+  const toast = useToast();
+
+  if (!household) return <NoHouse />;
+
+  const admins = members.filter((m) => m.membership.role === "admin").length;
+  const hasActivity =
+    scoped(s.tasks, hid).length + scoped(s.offers, hid).length + scoped(s.commitments, hid).length + scoped(s.thanks, hid).length > 0;
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.background }}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={[readable, { paddingBottom: insets.bottom + 32 }]}
+    >
+      <View className="flex-row items-center gap-item px-margin pt-inset">
+        <Plate number={household.number} size={56} />
+        <View className="flex-1">
+          <Text className="font-display-heavy text-[28px] leading-[34px] text-foreground">{household.name}</Text>
+          <Text className="text-[15px] leading-[20px] text-muted-foreground">Since {monthYear(household.createdAt)}</Text>
+        </View>
+        {admin ? (
+          <Button variant="tinted" onPress={() => router.push({ pathname: "/add", params: { kind: "rename" } })}>
+            Change
+          </Button>
+        ) : null}
+      </View>
+      {admin ? null : <Text className="px-margin pt-inset text-[15px] leading-[20px] text-muted-foreground">Only admins of this household can change these.</Text>}
+
+      <SectionTitle>Invite code</SectionTitle>
+      <View className="flex-row items-center gap-item px-margin">
+        <Text selectable className="flex-1" style={{ fontFamily: display.heavy, fontSize: 34, lineHeight: 42, letterSpacing: 2, color: c.foreground }}>
+          {household.inviteCode}
+        </Text>
+        {admin ? (
+          <Button
+            variant="ghost"
+            onPress={() => {
+              const { undo } = act((x) => newInviteCode(x, hid, me.id));
+              toast.show({ message: "New code made. The old one no longer works.", action: { label: "Undo", onPress: undo } });
+            }}
+          >
+            New code
+          </Button>
+        ) : null}
+      </View>
+      <Text className="px-margin pt-stack text-[15px] leading-[20px] text-muted-foreground">Give this to someone moving in. They join with it from their own account.</Text>
+
+      <SectionTitle>People</SectionTitle>
+      {members.map(({ user, membership }, i) => {
+        const isMe = user.id === me.id;
+        const isAdmin = membership.role === "admin";
+        const lastAdmin = isAdmin && admins === 1;
+        return (
+          <View key={user.id} style={{ zIndex: members.length - i }}>
+            {i ? <Line inset={20 + 36 + 12} /> : null}
+            <View className="min-h-[64px] flex-row items-center gap-item px-margin">
+              <Avatar user={user} />
+              <View className="flex-1">
+                <Text className="text-[17px] leading-[22px] text-foreground">{isMe ? `${user.name} (you)` : user.name}</Text>
+                <Text className="text-[13px] leading-[18px] text-muted-foreground">
+                  {isAdmin ? "Admin" : "Member"} · since {monthYear(membership.joinedAt)}
+                </Text>
+              </View>
+              {admin && !(isMe && lastAdmin) ? (
+                <MenuButton
+                  label="Manage"
+                  actions={[
+                    ...(lastAdmin
+                      ? []
+                      : [
+                          {
+                            label: isAdmin ? "Make member" : "Make admin",
+                            onPress: () => {
+                              const { undo } = act((x) => setRole(x, hid, me.id, user.id, isAdmin ? "member" : "admin"));
+                              toast.show({ message: `${isMe ? "You are" : `${firstName(user.name)} is`} now ${isAdmin ? "a member" : "an admin"}`, action: { label: "Undo", onPress: undo } });
+                            },
+                          },
+                        ]),
+                    ...(isMe
+                      ? []
+                      : [
+                          {
+                            label: "Remove from household",
+                            destructive: true,
+                            onPress: () => {
+                              const { undo } = act((x) => removeMember(x, hid, me.id, user.id, Date.now()));
+                              toast.show({ message: `${firstName(user.name)} removed from this household`, action: { label: "Undo", onPress: undo } });
+                            },
+                          },
+                        ]),
+                  ]}
+                />
+              ) : null}
+            </View>
+          </View>
+        );
+      })}
+
+      <SectionTitle>Example data</SectionTitle>
+      <Text className="px-margin text-[15px] leading-[20px] text-muted-foreground">
+        The rota, offers, promises and thanks in this app are examples, kept on this phone only.
+      </Text>
+      <View className="flex-row flex-wrap gap-stack px-margin pt-item">
+        {admin && hasActivity ? (
+          <Button
+            variant="tinted"
+            onPress={() => {
+              const { undo } = act((x) => clearActivity(x, hid, me.id));
+              toast.show({ message: "Example activity cleared here", action: { label: "Undo", onPress: undo } });
+            }}
+          >
+            Clear this household's examples
+          </Button>
+        ) : null}
+        <Button
+          variant="ghost"
+          onPress={() => {
+            restoreExamples();
+            toast.show({ message: "Examples put back as they were" });
+          }}
+        >
+          Start the examples again
+        </Button>
+      </View>
+    </ScrollView>
+  );
+}

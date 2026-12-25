@@ -2,41 +2,54 @@
 @tailwind components;
 @tailwind utilities;
 
-/* RGB channels so tailwind.config.ts can add alpha; lib/theme.ts mirrors them as hex. iOS system colors, with the
-   accents from Apple's increased-contrast set and a darker light muted text so every pairing clears 4.5:1. */
+/* RGB channels so tailwind.config.ts can add alpha; lib/theme.ts mirrors them as hex. HOMEBASE: a painted
+   front door (door), the fired-clay number tile beside it (tile, clay for text) on a pale wall. Idea: everything the
+   house agreed, hung by the front door. Motion verb: settle. */
 @layer base {
   :root {
-    --background: 242 242 247;
-    --foreground: 0 0 0;
+    --background: 246 246 244;
+    --foreground: 22 32 27;
     --card: 255 255 255;
-    --card-foreground: 0 0 0;
-    --primary: 0 64 221;
+    --card-foreground: 22 32 27;
+    --primary: 31 77 58;
     --primary-foreground: 255 255 255;
-    --secondary: 229 229 234;
-    --secondary-foreground: 0 0 0;
-    --muted: 229 229 234;
-    --muted-foreground: 92 92 97;
-    --destructive: 215 0 21;
+    --secondary: 231 233 230;
+    --secondary-foreground: 22 32 27;
+    --muted: 231 233 230;
+    --muted-foreground: 87 98 92;
+    --destructive: 179 38 30;
     --destructive-foreground: 255 255 255;
-    --border: 231 231 232;
-    --input: 229 229 234;
+    --border: 220 223 219;
+    --input: 231 233 230;
+    --door: 31 77 58;
+    --door-foreground: 255 255 255;
+    --door-muted: 190 214 201;
+    --clay: 164 72 37;
+    --tile: 219 124 85;
+    --tile-foreground: 43 20 11;
   }
 
   .dark:root {
-    --background: 0 0 0;
-    --foreground: 255 255 255;
-    --card: 28 28 30;
-    --card-foreground: 255 255 255;
-    --primary: 64 156 255;
-    --primary-foreground: 0 0 0;
-    --secondary: 44 44 46;
-    --secondary-foreground: 255 255 255;
-    --muted: 44 44 46;
-    --muted-foreground: 152 152 157;
-    --destructive: 255 69 58;
-    --destructive-foreground: 0 0 0;
-    --border: 56 56 58;
-    --input: 44 44 46;
+    --background: 14 21 18;
+    --foreground: 237 242 238;
+    --card: 24 33 29;
+    --card-foreground: 237 242 238;
+    --primary: 134 205 169;
+    --primary-foreground: 11 26 19;
+    --secondary: 34 44 39;
+    --secondary-foreground: 237 242 238;
+    --muted: 34 44 39;
+    --muted-foreground: 155 167 160;
+    --destructive: 242 133 124;
+    --destructive-foreground: 43 10 7;
+    --border: 42 52 47;
+    --input: 34 44 39;
+    --door: 27 63 49;
+    --door-foreground: 255 255 255;
+    --door-muted: 176 204 190;
+    --clay: 232 150 112;
+    --tile: 219 124 85;
+    --tile-foreground: 43 20 11;
   }
 }
 
