@@ -2,14 +2,14 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 
-import { Avatar, Check, Icon, Line, NoHouse, Points, SectionTitle, useTabBottom } from "@/components/hb/ui";
-import { HeaderActions, Meter, SegmentedControl } from "@/components/native";
+import { Appreciate, Avatar, Check, Line, NoHouse, SectionTitle, useTabBottom } from "@/components/hb/ui";
+import { HeaderActions, SegmentedControl } from "@/components/native";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { tick } from "@/lib/haptics";
 import { dayNumber, firstName, nearDay, weekdayLetter, weekdayName } from "@/lib/homebase/format";
 import { useHouse } from "@/lib/homebase/hooks";
-import { commitmentState, record, scoped, setCommitmentKept, shiftDay, taskState, toggleTask, weekStart } from "@/lib/homebase/logic";
+import { commitmentState, dayKey, scoped, setCommitmentKept, shiftDay, taskState, toggleAppreciation, toggleTask, weekStart } from "@/lib/homebase/logic";
 import { act } from "@/lib/homebase/store";
 import type { Commitment, Task } from "@/lib/homebase/types";
 import { readable } from "@/lib/layout";
@@ -20,7 +20,7 @@ type View_ = "duties" | "promises";
 type Row = { key: string; task?: Task; promise?: Commitment };
 
 export default function Rota() {
-  const { s, me, household, hid, today, admin, members } = useHouse();
+  const { s, me, household, hid, today, admin } = useHouse();
   const bottom = useTabBottom();
   const c = useThemeColors();
   const toast = useToast();
@@ -99,32 +99,45 @@ export default function Rota() {
     </View>
   );
 
+  // The household's recent contributions, with a way to say they were noticed.
+  const lately = tasks
+    .filter((t) => t.doneAt)
+    .sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
+    .slice(0, 6);
   const footer =
-    view === "duties" ? (
+    view === "duties" && lately.length > 0 ? (
       <View style={readable}>
-        <SectionTitle>Last four weeks</SectionTitle>
-        {members.map(({ user: u }, i) => {
-          const r = record(tasks, u.id, today);
+        <SectionTitle>Done lately</SectionTitle>
+        {lately.map((t, i) => {
+          const u = user(t.assigneeId);
+          const isMine = u.id === me.id;
+          const hearts = t.appreciatedBy ?? [];
+          const by = hearts.map((id) => (id === me.id ? "you" : firstName(user(id).name))).join(" and ");
           return (
-            <View key={u.id}>
+            <View key={t.id}>
               {i ? <Line inset={20 + 36 + 12} /> : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${u.name}, ${r.done} of ${r.done + r.missed} done`}
-                onPress={() => router.push({ pathname: "/member/[id]", params: { id: u.id } })}
-                className="min-h-[64px] flex-row items-center gap-item px-margin active:bg-secondary"
-              >
+              <View className="min-h-[64px] flex-row items-center gap-item pl-margin pr-[8px]">
                 <Avatar user={u} />
-                <View className="flex-1 gap-stack">
-                  <View className="flex-row items-baseline">
-                    <Text className="flex-1 text-[17px] leading-[22px] text-foreground">{u.id === me.id ? "You" : firstName(u.name)}</Text>
-                    <Text className="text-[15px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-                      {r.done} of {r.done + r.missed}
-                    </Text>
-                  </View>
-                  <Meter bare label={`${u.name}, responsibilities done`} value={r.done} max={Math.max(1, r.done + r.missed)} valueText={`${r.done} of ${r.done + r.missed}`} />
+                <View className="flex-1">
+                  <Text className="text-[17px] leading-[22px] text-foreground">{t.title}</Text>
+                  <Text className="text-[13px] leading-[18px] text-muted-foreground">
+                    {isMine ? "You" : firstName(u.name)} · {nearDay(dayKey(t.doneAt ?? 0), today)}
+                    {by ? ` · appreciated by ${by}` : ""}
+                  </Text>
                 </View>
-              </Pressable>
+                {isMine ? (
+                  <View className="w-[12px]" />
+                ) : (
+                  <Appreciate
+                    on={hearts.includes(me.id)}
+                    label={`Appreciate ${firstName(u.name)} for ${t.title}`}
+                    onPress={() => {
+                      tick();
+                      act((x) => toggleAppreciation(x, t.id, me.id));
+                    }}
+                  />
+                )}
+              </View>
             </View>
           );
         })}
@@ -178,12 +191,21 @@ export default function Rota() {
                 )}
                 <Text className={cn("flex-1 text-[17px] leading-[22px]", st === "done" ? "text-muted-foreground" : "text-foreground")}>{t.title}</Text>
                 {st === "done" && !isMine ? (
-                  <Icon name="checkmark.circle.fill" size={22} color={c.primary} />
+                  <View style={{ marginRight: -12 }}>
+                    <Appreciate
+                      on={Boolean(t.appreciatedBy?.includes(me.id))}
+                      label={`Appreciate ${firstName(user(t.assigneeId).name)} for ${t.title}`}
+                      onPress={() => {
+                        tick();
+                        act((x) => toggleAppreciation(x, t.id, me.id));
+                      }}
+                    />
+                  </View>
                 ) : st === "missed" ? (
                   <Text className="text-[15px] text-muted-foreground">Not done</Text>
-                ) : (
-                  <Points value={t.points} />
-                )}
+                ) : st === "open" && !isMine ? (
+                  <Text className="text-[15px] text-muted-foreground">To do</Text>
+                ) : null}
               </View>
             );
           }

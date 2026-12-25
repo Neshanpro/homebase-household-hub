@@ -7,7 +7,7 @@ import type { State } from "./types";
 
 // Example data kept on this phone only. A backend replaces this file: screens read through the hooks
 // below and change things through `act`, so nothing else knows where the data lives.
-const KEY = "homebase.state.v1";
+const KEY = "homebase.state.v3";
 
 let state: State = seed();
 const listeners = new Set<() => void>();

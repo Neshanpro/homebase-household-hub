@@ -68,6 +68,7 @@ export function Check({ done, onPress, label }: { done: boolean; onPress: () => 
     <Pressable
       accessibilityRole="checkbox"
       accessibilityState={{ checked: done }}
+      aria-checked={done}
       accessibilityLabel={label}
       onPress={onPress}
       className="h-[44px] w-[44px] items-center justify-center active:opacity-60"
@@ -99,13 +100,20 @@ export function NavRow({ icon, label, detail, onPress }: { icon: string; label: 
   );
 }
 
-/** Points, in the plate's clay and its numerals. */
-export function Points({ value, sign = true, size = 17 }: { value: number; sign?: boolean; size?: number }) {
+/** Showing appreciation for someone's finished contribution: a heart, 44 pt to the touch. */
+export function Appreciate({ on, onPress, label }: { on: boolean; onPress: () => void; label: string }) {
   const c = useThemeColors();
   return (
-    <Text style={{ fontFamily: display.bold, fontSize: size, lineHeight: size * 1.25, color: c.clay, fontVariant: ["tabular-nums"] }}>
-      {sign && value > 0 ? `+${value}` : String(value)}
-    </Text>
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      aria-checked={on}
+      accessibilityLabel={label}
+      onPress={onPress}
+      className="h-[44px] w-[44px] items-center justify-center active:opacity-60"
+    >
+      <Icon name={on ? "heart.fill" : "heart"} size={24} color={on ? c.clay : c.mutedForeground} />
+    </Pressable>
   );
 }
 

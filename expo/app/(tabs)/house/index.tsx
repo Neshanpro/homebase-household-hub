@@ -88,7 +88,7 @@ export default function House() {
       ListFooterComponent={footer}
       ListEmptyComponent={
         <View style={readable} className="px-margin">
-          <Text className="text-[15px] leading-[20px] text-muted-foreground">When someone goes out of their way, say so here. A thank-you gives them 5 points.</Text>
+          <Text className="text-[15px] leading-[20px] text-muted-foreground">When someone goes out of their way, say so here.</Text>
         </View>
       }
       ItemSeparatorComponent={() => <View style={readable}><Line inset={20 + 36 + 12} /></View>}

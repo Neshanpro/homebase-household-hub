@@ -1,7 +1,6 @@
-import type { Agreement, Commitment, Household, Membership, Role, State, Task, User } from "./types";
+import type { Agreement, Commitment, Household, Membership, Offer, Role, State, Task, User } from "./types";
 
-/** Points a thank-you gives the person thanked. */
-export const THANKS_POINTS = 5;
+// HOMEBASE keeps records, never scores: nothing here ranks members, tallies a balance or penalises anyone.
 
 // ---------- days ----------
 
@@ -88,54 +87,26 @@ export function pastHouseholdsOf(s: State, userId: string): { household: Househo
     });
 }
 
-/** Points earned and spent in one household. Points never travel between households. */
-export function balance(s: State, householdId: string, userId: string): number {
-  let total = 0;
-  for (const t of scoped(s.tasks, householdId)) if (t.assigneeId === userId && t.doneAt) total += t.points;
-  for (const o of scoped(s.offers, householdId)) {
-    if (!o.doneAt) continue;
-    if (o.takenBy === userId) total += o.points;
-    if (o.fromId === userId) total -= o.points;
-  }
-  for (const t of scoped(s.thanks, householdId)) if (t.toId === userId) total += THANKS_POINTS;
-  for (const r of scoped(s.redemptions, householdId)) {
-    if (r.userId !== userId) continue;
-    total -= s.rewards.find((w) => w.id === r.rewardId)?.cost ?? 0;
-  }
-  return total;
+export type OfferState = "open" | "agreed" | "rewardDue" | "settled";
+/**
+ * Where an offer stands. Accepted, it is a mutual commitment: the task for one person, the reward for the other.
+ * With a reward it is settled only once the person who offered confirms it was delivered.
+ */
+export function offerState(o: Offer): OfferState {
+  if (!o.takenBy) return "open";
+  if (!o.doneAt) return "agreed";
+  return o.reward && !o.deliveredAt ? "rewardDue" : "settled";
 }
 
-/** Points promised in offers that are still open or in progress. */
-export function pledged(s: State, householdId: string, userId: string): number {
-  return scoped(s.offers, householdId)
-    .filter((o) => o.fromId === userId && !o.doneAt)
-    .reduce((sum, o) => sum + o.points, 0);
-}
-
-/** What can be spent on a reward or promised in a new offer. */
-export function available(s: State, householdId: string, userId: string): number {
-  return balance(s, householdId, userId) - pledged(s, householdId, userId);
+/** A member's fulfilled responsibilities, newest first: their contribution record in one household's tasks. */
+export function contributionsOf(tasks: readonly Task[], userId: string): Task[] {
+  return tasks.filter((t) => t.assigneeId === userId && t.doneAt).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
 }
 
 export type TaskState = "done" | "open" | "missed";
 export function taskState(t: Task, today: string): TaskState {
   if (t.doneAt) return "done";
   return t.day < today ? "missed" : "open";
-}
-
-/** How a member has done on their responsibilities over the last `days` days, today not counted until done. */
-export function record(tasks: readonly Task[], userId: string, today: string, days = 28) {
-  const from = shiftDay(today, -days);
-  let done = 0;
-  let missed = 0;
-  for (const t of tasks) {
-    if (t.assigneeId !== userId || t.day < from || t.day > today) continue;
-    const st = taskState(t, today);
-    if (st === "done") done += 1;
-    else if (st === "missed") missed += 1;
-  }
-  const total = done + missed;
-  return { done, missed, rate: total ? done / total : 1 };
 }
 
 /** The household's week so far (Monday to today): what was due and what got done. */
@@ -164,13 +135,22 @@ const isAdmin = (s: State, householdId: string, userId: string) => roleOf(s, hou
 export function toggleTask(s: State, id: string, actorId: string, now: number): State {
   const t = s.tasks.find((x) => x.id === id);
   if (!t || t.assigneeId !== actorId || !activeMembership(s, actorId, t.householdId)) return s;
-  return { ...s, tasks: s.tasks.map((x) => (x.id === id ? { ...x, doneAt: x.doneAt ? undefined : now } : x)) };
+  return { ...s, tasks: s.tasks.map((x) => (x.id === id ? { ...x, doneAt: x.doneAt ? undefined : now, appreciatedBy: x.doneAt ? undefined : x.appreciatedBy } : x)) };
+}
+
+/** Another member acknowledges a finished contribution. You cannot appreciate your own. */
+export function toggleAppreciation(s: State, id: string, actorId: string): State {
+  const t = s.tasks.find((x) => x.id === id);
+  if (!t || !t.doneAt || t.assigneeId === actorId || !activeMembership(s, actorId, t.householdId)) return s;
+  const had = t.appreciatedBy?.includes(actorId);
+  const appreciatedBy = had ? (t.appreciatedBy ?? []).filter((x) => x !== actorId) : [...(t.appreciatedBy ?? []), actorId];
+  return { ...s, tasks: s.tasks.map((x) => (x.id === id ? { ...x, appreciatedBy } : x)) };
 }
 
 export function addTask(
   s: State,
   actorId: string,
-  task: { householdId: string; title: string; assigneeId: string; day: string; points: number },
+  task: { householdId: string; title: string; assigneeId: string; day: string },
 ): State {
   if (!isAdmin(s, task.householdId, actorId) || !activeMembership(s, task.assigneeId, task.householdId)) return s;
   const title = task.title.trim();
@@ -178,12 +158,12 @@ export function addTask(
   return { ...s, tasks: [...s.tasks, { ...task, title, id: uid("t"), symbol: "checklist" }] };
 }
 
-export function addOffer(s: State, actorId: string, householdId: string, title: string, points: number, now: number): State {
-  if (!activeMembership(s, actorId, householdId)) return s;
-  if (!title.trim() || points < 0 || points > available(s, householdId, actorId)) return s;
+/** Any member can ask for a specific task and say what, if anything, they give in return. */
+export function addOffer(s: State, actorId: string, householdId: string, title: string, reward: string, now: number): State {
+  if (!activeMembership(s, actorId, householdId) || !title.trim()) return s;
   return {
     ...s,
-    offers: [...s.offers, { id: uid("o"), householdId, fromId: actorId, title: title.trim(), points, createdAt: now }],
+    offers: [...s.offers, { id: uid("o"), householdId, fromId: actorId, title: title.trim(), reward: reward.trim() || undefined, createdAt: now }],
   };
 }
 
@@ -211,14 +191,18 @@ export function withdrawOffer(s: State, id: string, actorId: string): State {
   return { ...s, offers: s.offers.filter((x) => x.id !== id) };
 }
 
-export function redeem(s: State, rewardId: string, actorId: string, now: number): State {
-  const reward = s.rewards.find((r) => r.id === rewardId);
-  if (!reward || !activeMembership(s, actorId, reward.householdId)) return s;
-  if (reward.cost > available(s, reward.householdId, actorId)) return s;
-  return {
-    ...s,
-    redemptions: [...s.redemptions, { id: uid("x"), householdId: reward.householdId, rewardId, userId: actorId, at: now }],
-  };
+/** Only the person who offered the reward can say it was delivered, and only after the task is done. */
+export function confirmDelivered(s: State, id: string, actorId: string, now: number): State {
+  const o = s.offers.find((x) => x.id === id);
+  if (!o || o.fromId !== actorId || !o.reward || !o.doneAt || o.deliveredAt) return s;
+  return { ...s, offers: s.offers.map((x) => (x.id === id ? { ...x, deliveredAt: now } : x)) };
+}
+
+/** The person who did the task can confirm they got the reward, once it is marked delivered. */
+export function confirmReceived(s: State, id: string, actorId: string, now: number): State {
+  const o = s.offers.find((x) => x.id === id);
+  if (!o || o.takenBy !== actorId || !o.deliveredAt || o.receivedAt) return s;
+  return { ...s, offers: s.offers.map((x) => (x.id === id ? { ...x, receivedAt: now } : x)) };
 }
 
 export function addCommitment(s: State, actorId: string, householdId: string, text: string, due: string, now: number): State {
@@ -354,7 +338,7 @@ export function newInviteCode(s: State, householdId: string, actorId: string): S
   return { ...s, households: s.households.map((h) => (h.id === householdId ? { ...h, inviteCode: makeInviteCode(h.name) } : h)) };
 }
 
-/** Removes one household's example activity. Members, the agreement and the rewards stay. */
+/** Removes one household's example activity. Members and the agreement stay. */
 export function clearActivity(s: State, householdId: string, actorId: string): State {
   if (!isAdmin(s, householdId, actorId)) return s;
   const keep = <T extends { householdId: string }>(list: T[]) => list.filter((x) => x.householdId !== householdId);
@@ -364,6 +348,5 @@ export function clearActivity(s: State, householdId: string, actorId: string): S
     offers: keep(s.offers),
     commitments: keep(s.commitments),
     thanks: keep(s.thanks),
-    redemptions: keep(s.redemptions),
   };
 }

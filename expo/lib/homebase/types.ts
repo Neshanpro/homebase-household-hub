@@ -43,35 +43,29 @@ export interface Task {
   assigneeId: string;
   /** Day key, YYYY-MM-DD. */
   day: string;
-  points: number;
+  /** Set when the assignee fulfils it: a done task is that member's contribution record. */
   doneAt?: number;
+  /** Members who showed appreciation for the finished contribution. */
+  appreciatedBy?: string[];
 }
 
 export interface Offer {
   id: string;
   householdId: string;
   fromId: string;
+  /** The specific task being asked for. */
   title: string;
-  points: number;
+  /** What the person offering gives in return, in their own words; optional, and shown before anyone accepts. */
+  reward?: string;
   createdAt: number;
+  /** Who accepted. From here the task and the reward are a mutual commitment. */
   takenBy?: string;
+  /** When the person who accepted finished the task. */
   doneAt?: number;
-}
-
-export interface Reward {
-  id: string;
-  householdId: string;
-  title: string;
-  cost: number;
-  symbol: string;
-}
-
-export interface Redemption {
-  id: string;
-  householdId: string;
-  rewardId: string;
-  userId: string;
-  at: number;
+  /** When the person who offered confirmed the reward was delivered. */
+  deliveredAt?: number;
+  /** When the person who did the task confirmed they received it. */
+  receivedAt?: number;
 }
 
 export interface Commitment {
@@ -117,8 +111,6 @@ export interface State {
   memberships: Membership[];
   tasks: Task[];
   offers: Offer[];
-  rewards: Reward[];
-  redemptions: Redemption[];
   commitments: Commitment[];
   thanks: Thanks[];
   agreements: Agreement[];

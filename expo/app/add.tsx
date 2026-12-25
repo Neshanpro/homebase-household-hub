@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } fro
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/hb/ui";
-import { DateField, Stepper } from "@/components/native";
+import { DateField } from "@/components/native";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
@@ -32,13 +32,11 @@ export default function Add() {
   const toast = useToast();
 
   const others = members.filter((m) => m.user.id !== me.id);
-  const spend = household ? L.available(s, hid, me.id) : 0;
 
   const [text, setText] = useState(kind === "rename" && household ? household.name : "");
   const [more, setMore] = useState(kind === "rename" && household ? household.number : "");
   const [who, setWho] = useState<string>(params.to ?? (kind === "duty" ? me.id : (others[0]?.user.id ?? "")));
   const [date, setDate] = useState(() => L.keyToDate(params.day ?? (kind === "promise" ? L.shiftDay(today, 2) : today)));
-  const [points, setPoints] = useState(kind === "offer" ? Math.min(20, Math.max(0, spend - (spend % 5))) : 10);
   const [error, setError] = useState("");
 
   const needsHouse = kind !== "join" && kind !== "household";
@@ -66,15 +64,14 @@ export default function Add() {
     setError("");
     switch (kind) {
       case "duty":
-        return done("Added to the rota", (x) => L.addTask(x, me.id, { householdId: hid, title: text, assigneeId: who, day: L.dayKey(date), points }), "Give it a name first.");
+        return done("Added to the rota", (x) => L.addTask(x, me.id, { householdId: hid, title: text, assigneeId: who, day: L.dayKey(date) }), "Give it a name first.");
       case "offer":
-        if (points > spend) return setError(`You have ${spend} points to promise.`);
-        return done("Offer is up", (x) => L.addOffer(x, me.id, hid, text, points, now), "Say what you need a hand with.");
+        return done("Offer is up", (x) => L.addOffer(x, me.id, hid, text, more, now), "Say what you need a hand with.");
       case "promise":
         return done("Promise made", (x) => L.addCommitment(x, me.id, hid, text, L.dayKey(date), now), "Say what you'll do.");
       case "thanks": {
         const to = s.users.find((u) => u.id === who);
-        return done(`${to ? firstName(to.name) : "They"} got your thanks and ${L.THANKS_POINTS} points`, (x) => L.addThanks(x, me.id, who, hid, text, now), "Say what it's for.");
+        return done(`${to ? firstName(to.name) : "They"} got your thanks`, (x) => L.addThanks(x, me.id, who, hid, text, now), "Say what it's for.");
       }
       case "clause":
         return done("Added. Everyone signs the new version.", (x) => L.addClause(x, hid, me.id, text, more, now), "It needs a heading and what was agreed.");
@@ -96,7 +93,7 @@ export default function Add() {
 
   const copy: Record<Kind, { first: string; placeholder: string; button: string }> = {
     duty: { first: "What needs doing", placeholder: "Clean the windows", button: "Add to the rota" },
-    offer: { first: "What do you need a hand with", placeholder: "Cover my bins on Thursday", button: "Put it up" },
+    offer: { first: "The task", placeholder: "Cover my bins on Thursday", button: "Put it up" },
     promise: { first: "What will you do", placeholder: "Fix the back gate latch", button: "Promise" },
     thanks: { first: "What for", placeholder: "For doing the big shop on your own", button: "Send thanks" },
     clause: { first: "Heading", placeholder: "Bikes", button: "Add and ask everyone to sign" },
@@ -178,18 +175,14 @@ export default function Add() {
           </View>
         ) : null}
 
-        {kind === "duty" || kind === "offer" ? (
-          <View className="mt-inset">
-            <Stepper
-              label="Points"
-              detail={kind === "offer" ? `You have ${spend} to promise` : undefined}
-              value={points}
-              min={0}
-              max={kind === "offer" ? Math.max(0, spend) : 50}
-              step={5}
-              onChange={setPoints}
-            />
-          </View>
+        {kind === "offer" ? (
+          <>
+            <Label>What you'll give in return (optional)</Label>
+            <Input value={more} onChangeText={setMore} placeholder="Dinner on me on Friday" className="text-[17px]" />
+            <Text className="mt-stack text-[13px] leading-[18px] text-muted-foreground">
+              A treat, a gift, a favour, something to do together. Everyone sees it before they accept.
+            </Text>
+          </>
         ) : null}
 
         {kind === "join" && exampleCode ? (

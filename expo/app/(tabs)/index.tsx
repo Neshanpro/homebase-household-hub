@@ -4,7 +4,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Avatar, Check, Icon, Line, NoHouse, Plate, Points, SectionTitle, useTabBottom } from "@/components/hb/ui";
+import { Appreciate, Avatar, Check, Icon, Line, NoHouse, Plate, SectionTitle, useTabBottom } from "@/components/hb/ui";
 import { Meter } from "@/components/native";
 import { Button } from "@/components/ui/Button";
 import { Shelf } from "@/components/ui/Shelf";
@@ -12,7 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import { success, tick } from "@/lib/haptics";
 import { ago, firstName, longDate, nearDay } from "@/lib/homebase/format";
 import { useHouse } from "@/lib/homebase/hooks";
-import { commitmentState, scoped, setCommitmentKept, shiftDay, takeOffer, toggleTask, weekStanding, weekStart } from "@/lib/homebase/logic";
+import { commitmentState, offerState, scoped, setCommitmentKept, shiftDay, takeOffer, toggleAppreciation, toggleTask, weekStanding } from "@/lib/homebase/logic";
 import { act } from "@/lib/homebase/store";
 import { readable } from "@/lib/layout";
 import { useEntrance } from "@/lib/motion";
@@ -47,12 +47,15 @@ export default function Today() {
     .sort((a, b) => b.at - a.at)
     .slice(0, 3);
 
-  // Whoever else did the most this week: the person worth thanking once your own day is done.
-  const from = weekStart(today);
-  const tally = new Map<string, number>();
-  for (const t of tasks) if (t.doneAt && t.day >= from && t.assigneeId !== me.id) tally.set(t.assigneeId, (tally.get(t.assigneeId) ?? 0) + 1);
-  const top = [...tally.entries()].sort((a, b) => b[1] - a[1])[0];
-  const topUser = top ? s.users.find((u) => u.id === top[0]) : undefined;
+  // Once your own day is done: someone else's latest contribution you haven't acknowledged yet.
+  const lately = tasks
+    .filter((t) => t.doneAt && t.assigneeId !== me.id && !t.appreciatedBy?.includes(me.id))
+    .sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))[0];
+  const latelyUser = lately ? s.users.find((u) => u.id === lately.assigneeId) : undefined;
+  // Accepted offers are mutual commitments: a task you took on, or a reward you now owe.
+  const agreed = scoped(s.offers, hid).filter(
+    (o) => (o.takenBy === me.id && offerState(o) === "agreed") || (o.fromId === me.id && offerState(o) === "rewardDue"),
+  );
 
   const headline = mine.length === 0 ? "Nothing on you today" : left === 0 ? "All square today" : `${left} left for you today`;
 
@@ -130,18 +133,17 @@ export default function Today() {
                     >
                       {t.title}
                     </Text>
-                    <Points value={t.points} />
                   </View>
                 </View>
               ))}
             </Animated.View>
           ) : null}
 
-          {mine.length > 0 && left === 0 && topUser ? (
+          {mine.length > 0 && left === 0 && lately && latelyUser ? (
             <View className="mx-margin mt-inset flex-row items-center gap-item rounded-card bg-card p-inset" style={depth}>
-              <Avatar user={topUser} size={40} />
-              <Text className="flex-1 text-[15px] leading-[20px] text-foreground">{firstName(topUser.name)} has done the most this week.</Text>
-              <Button variant="tinted" onPress={() => router.push({ pathname: "/add", params: { kind: "thanks", to: topUser.id } })}>
+              <Avatar user={latelyUser} size={40} />
+              <Text className="flex-1 text-[15px] leading-[20px] text-foreground">{firstName(latelyUser.name)} took care of “{lately.title.toLowerCase()}”.</Text>
+              <Button variant="tinted" onPress={() => router.push({ pathname: "/add", params: { kind: "thanks", to: latelyUser.id } })}>
                 Say thanks
               </Button>
             </View>
@@ -176,6 +178,35 @@ export default function Today() {
             </>
           ) : null}
 
+          {agreed.length > 0 ? (
+            <>
+              <SectionTitle>You've agreed</SectionTitle>
+              {agreed.map((o, i) => {
+                const mineToDo = o.takenBy === me.id;
+                const other = user(mineToDo ? o.fromId : (o.takenBy ?? o.fromId));
+                return (
+                  <View key={o.id}>
+                    {i ? <Line inset={20 + 36 + 12} /> : null}
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => router.push("/offers")}
+                      className="min-h-[60px] flex-row items-center gap-item px-margin py-stack active:bg-secondary"
+                    >
+                      <Avatar user={other} />
+                      <View className="flex-1">
+                        <Text className="text-[17px] leading-[22px] text-foreground">{mineToDo ? o.title : o.reward}</Text>
+                        <Text className="text-[13px] leading-[18px] text-muted-foreground">
+                          {mineToDo ? `Your task for ${firstName(other.name)}` : `Your reward for ${firstName(other.name)}, who did the task`}
+                        </Text>
+                      </View>
+                      <Icon name="chevron.right" size={20} />
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </>
+          ) : null}
+
           {open.length > 0 ? (
             <>
               <SectionTitle>Up for grabs</SectionTitle>
@@ -192,20 +223,24 @@ export default function Today() {
                         <Text className="flex-1 text-[13px] leading-[18px] text-muted-foreground">{firstName(user(o.fromId).name)} asks</Text>
                       </View>
                       <Text className="text-[17px] leading-[22px] text-foreground">{o.title}</Text>
+                      <View className="flex-row gap-stack">
+                        <Icon name="gift" size={20} color={o.reward ? c.clay : c.mutedForeground} />
+                        <Text className={cn("flex-1 text-[15px] leading-[20px]", o.reward ? "text-foreground" : "text-muted-foreground")}>
+                          {o.reward ? `In return: ${o.reward}` : "A favour, nothing in return"}
+                        </Text>
+                      </View>
                     </View>
                     <View className="mt-item flex-row items-center">
-                      <View className="flex-1">
-                        <Points value={o.points} size={22} />
-                      </View>
+                      <View className="flex-1" />
                       <Button
                         variant="tinted"
                         onPress={() => {
                           tick();
                           const { undo } = act((st) => takeOffer(st, o.id, me.id));
-                          toast.show({ message: "It's yours. Tick it off in Offers.", action: { label: "Undo", onPress: undo } });
+                          toast.show({ message: "Agreed. You'll find it in Offers.", action: { label: "Undo", onPress: undo } });
                         }}
                       >
-                        I'll take it
+                        Accept
                       </Button>
                     </View>
                   </View>
@@ -220,15 +255,28 @@ export default function Today() {
               {others.map((t, i) => (
                 <View key={t.id}>
                   {i ? <Line inset={20 + 36 + 12} /> : null}
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => router.push({ pathname: "/member/[id]", params: { id: t.assigneeId } })}
-                    className="min-h-[56px] flex-row items-center gap-item px-margin active:bg-secondary"
-                  >
-                    <Avatar user={user(t.assigneeId)} />
-                    <Text className="flex-1 text-[17px] leading-[22px] text-foreground">{t.title}</Text>
-                    {t.doneAt ? <Icon name="checkmark.circle.fill" size={22} color={c.primary} /> : <Text className="text-[15px] text-muted-foreground">To do</Text>}
-                  </Pressable>
+                  <View className="flex-row items-center pr-[8px]">
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => router.push({ pathname: "/member/[id]", params: { id: t.assigneeId } })}
+                      className="min-h-[56px] flex-1 flex-row items-center gap-item pl-margin active:bg-secondary"
+                    >
+                      <Avatar user={user(t.assigneeId)} />
+                      <Text className="flex-1 text-[17px] leading-[22px] text-foreground">{t.title}</Text>
+                    </Pressable>
+                    {t.doneAt ? (
+                      <Appreciate
+                        on={Boolean(t.appreciatedBy?.includes(me.id))}
+                        label={`Appreciate ${firstName(user(t.assigneeId).name)} for ${t.title}`}
+                        onPress={() => {
+                          tick();
+                          act((st) => toggleAppreciation(st, t.id, me.id));
+                        }}
+                      />
+                    ) : (
+                      <Text className="pl-stack pr-[12px] text-[15px] text-muted-foreground">To do</Text>
+                    )}
+                  </View>
                 </View>
               ))}
             </>

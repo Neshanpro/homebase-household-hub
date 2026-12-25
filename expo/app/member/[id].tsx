@@ -2,14 +2,16 @@ import { router, useLocalSearchParams } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Avatar, Line, SectionTitle } from "@/components/hb/ui";
-import { EmptyState, Meter } from "@/components/native";
+import { Appreciate, Avatar, Line, SectionTitle } from "@/components/hb/ui";
+import { EmptyState } from "@/components/native";
 import { Button } from "@/components/ui/Button";
-import { ago, firstName, houseLabel, monthYear } from "@/lib/homebase/format";
+import { tick } from "@/lib/haptics";
+import { ago, firstName, houseLabel, monthYear, nearDay } from "@/lib/homebase/format";
 import { useHouse } from "@/lib/homebase/hooks";
-import { activeMembership, balance, commitmentState, record, scoped } from "@/lib/homebase/logic";
+import { activeMembership, commitmentState, contributionsOf, dayKey, scoped, shiftDay, toggleAppreciation } from "@/lib/homebase/logic";
+import { act } from "@/lib/homebase/store";
 import { readable } from "@/lib/layout";
-import { display, useThemeColors } from "@/lib/theme";
+import { useThemeColors } from "@/lib/theme";
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
@@ -40,7 +42,11 @@ export default function Member() {
   }
 
   const isMe = person.id === me.id;
-  const r = record(scoped(s.tasks, hid), person.id, today);
+  // What this person has done here: a record, not a score.
+  const contributions = contributionsOf(scoped(s.tasks, hid), person.id);
+  const recent = contributions.filter((t) => t.day >= shiftDay(today, -28)).length;
+  const history = contributions.slice(0, 6);
+  const carried = scoped(s.offers, hid).filter((o) => o.takenBy === person.id && o.doneAt).length;
   const promises = scoped(s.commitments, hid).filter((p) => p.userId === person.id);
   const settled = promises.filter((p) => commitmentState(p, today) !== "open");
   const kept = settled.filter((p) => p.keptAt).length;
@@ -71,20 +77,47 @@ export default function Member() {
       <Line />
       <Fact label="Living here since" value={monthYear(membership.joinedAt)} />
       <Line />
-      <View className="gap-stack px-margin py-item">
-        <View className="flex-row items-baseline">
-          <Text className="flex-1 text-[17px] leading-[22px] text-foreground">Responsibilities done</Text>
-          <Text style={{ fontFamily: display.bold, fontSize: 17, color: c.foreground, fontVariant: ["tabular-nums"] }}>
-            {r.done} of {r.done + r.missed}
-          </Text>
-        </View>
-        <Meter bare kind="capacity" label="Responsibilities done, last four weeks" value={r.done} max={Math.max(1, r.done + r.missed)} valueText={`${r.done} of ${r.done + r.missed}`} />
-        <Text className="text-[13px] leading-[18px] text-muted-foreground">Last four weeks</Text>
-      </View>
+      <Fact label="Contributions, last four weeks" value={String(recent)} />
       <Line />
-      <Fact label="Promises kept" value={settled.length ? `${kept} of ${settled.length}` : "None due yet"} />
+      <Fact label="Promises kept" value={String(kept)} />
       <Line />
-      <Fact label="Points" value={String(balance(s, hid, person.id))} />
+      <Fact label="Offers carried out" value={String(carried)} />
+
+      <SectionTitle>Household history</SectionTitle>
+      {history.length === 0 ? (
+        <Text className="px-margin text-[15px] leading-[20px] text-muted-foreground">Responsibilities {isMe ? "you finish" : `${firstName(person.name)} finishes`} will show here.</Text>
+      ) : (
+        history.map((t, i) => {
+          const hearts = t.appreciatedBy ?? [];
+          const by = hearts.map((uid) => (uid === me.id ? "you" : firstName(s.users.find((u) => u.id === uid)?.name ?? ""))).join(" and ");
+          return (
+            <View key={t.id}>
+              {i ? <Line /> : null}
+              <View className="min-h-[60px] flex-row items-center gap-item pl-margin pr-[8px]">
+                <View className="flex-1">
+                  <Text className="text-[17px] leading-[22px] text-foreground">{t.title}</Text>
+                  <Text className="text-[13px] leading-[18px] text-muted-foreground">
+                    {nearDay(dayKey(t.doneAt ?? 0), today)}
+                    {by ? ` · appreciated by ${by}` : ""}
+                  </Text>
+                </View>
+                {isMe ? (
+                  <View className="w-[12px]" />
+                ) : (
+                  <Appreciate
+                    on={hearts.includes(me.id)}
+                    label={`Appreciate ${firstName(person.name)} for ${t.title}`}
+                    onPress={() => {
+                      tick();
+                      act((x) => toggleAppreciation(x, t.id, me.id));
+                    }}
+                  />
+                )}
+              </View>
+            </View>
+          );
+        })
+      )}
 
       <SectionTitle
         action={
