@@ -8,13 +8,13 @@ import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { firstName, monthYear } from "@/lib/homebase/format";
 import { useHouse } from "@/lib/homebase/hooks";
-import { clearActivity, newInviteCode, removeMember, scoped, setRole } from "@/lib/homebase/logic";
+import { newInviteCode, removeMember, setRole } from "@/lib/homebase/logic";
 import { act, restoreExamples } from "@/lib/homebase/store";
 import { readable } from "@/lib/layout";
 import { display, useThemeColors } from "@/lib/theme";
 
 export default function Admin() {
-  const { s, me, household, hid, admin, members } = useHouse();
+  const { me, household, hid, admin, members } = useHouse();
   const insets = useSafeAreaInsets();
   const c = useThemeColors();
   const toast = useToast();
@@ -22,8 +22,6 @@ export default function Admin() {
   if (!household) return <NoHouse />;
 
   const admins = members.filter((m) => m.membership.role === "admin").length;
-  const hasActivity =
-    scoped(s.tasks, hid).length + scoped(s.offers, hid).length + scoped(s.commitments, hid).length + scoped(s.thanks, hid).length > 0;
 
   return (
     <ScrollView
@@ -34,7 +32,7 @@ export default function Admin() {
       <View className="flex-row items-center gap-item px-margin pt-inset">
         <Plate number={household.number} size={56} />
         <View className="flex-1">
-          <Text className="font-display-heavy text-[28px] leading-[34px] text-foreground">{household.name}</Text>
+          <Text className="font-display-heavy text-[28px] leading-[34px] text-primary">{household.name}</Text>
           <Text className="text-[15px] leading-[20px] text-muted-foreground">Since {monthYear(household.createdAt)}</Text>
         </View>
         {admin ? (
@@ -43,7 +41,11 @@ export default function Admin() {
           </Button>
         ) : null}
       </View>
-      {admin ? null : <Text className="px-margin pt-inset text-[15px] leading-[20px] text-muted-foreground">Only admins of this household can change these.</Text>}
+      <Text className="px-margin pt-inset text-[15px] leading-[21px] text-muted-foreground">
+        {admin
+          ? "As an admin you look after who lives here and the household's details. Responsibilities, offers, promises and the agreement belong to everyone equally."
+          : "Admins look after who lives here and the household's details. Everything else belongs to everyone equally."}
+      </Text>
 
       <SectionTitle>Invite code</SectionTitle>
       <View className="flex-row items-center gap-item px-margin">
@@ -76,7 +78,7 @@ export default function Admin() {
               <Avatar user={user} />
               <View className="flex-1">
                 <Text className="text-[17px] leading-[22px] text-foreground">{isMe ? `${user.name} (you)` : user.name}</Text>
-                <Text className="text-[13px] leading-[18px] text-muted-foreground">
+                <Text className="text-[13px] leading-[18px] text-label">
                   {isAdmin ? "Admin" : "Member"} · since {monthYear(membership.joinedAt)}
                 </Text>
               </View>
@@ -117,22 +119,11 @@ export default function Admin() {
 
       <SectionTitle>Example data</SectionTitle>
       <Text className="px-margin text-[15px] leading-[20px] text-muted-foreground">
-        The rota, offers, promises and thanks in this app are examples, kept on this phone only.
+        The people, responsibilities, offers and promises in this app are examples, kept on this phone only.
       </Text>
       <View className="flex-row flex-wrap gap-stack px-margin pt-item">
-        {admin && hasActivity ? (
-          <Button
-            variant="tinted"
-            onPress={() => {
-              const { undo } = act((x) => clearActivity(x, hid, me.id));
-              toast.show({ message: "Example activity cleared here", action: { label: "Undo", onPress: undo } });
-            }}
-          >
-            Clear this household's examples
-          </Button>
-        ) : null}
         <Button
-          variant="ghost"
+          variant="tinted"
           onPress={() => {
             restoreExamples();
             toast.show({ message: "Examples put back as they were" });

@@ -67,3 +67,8 @@ export function repeatLabel(r: Repeat, startDay: string): string {
 
 export const availabilityLabel: Record<Availability, string> = { limited: "Limited availability", usual: "Usual availability", more: "More availability" };
 export const weekdayShort = (weekday: number) => WEEKDAYS[weekday].slice(0, 3);
+
+/** For the middle of a sentence: "Today" becomes "today", "Every Friday" becomes "every Friday"; "Sat 27 Dec" stays. */
+export function soft(text: string): string {
+  return /^(Today|Tomorrow|Yesterday|Every|Just)\b/.test(text) ? text[0].toLowerCase() + text.slice(1) : text;
+}

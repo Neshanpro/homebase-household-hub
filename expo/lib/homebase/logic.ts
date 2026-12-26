@@ -142,6 +142,45 @@ export function needsSignature(a: Agreement | undefined, userId: string): boolea
   return !a.signatures.some((sig) => sig.userId === userId && sig.version === a.version);
 }
 
+/** Something that is waiting for one member's answer. A list of things to do, never a count held against anyone. */
+export type Waiting =
+  | { kind: "task"; key: string; task: Task }
+  | { kind: "handover"; key: string; task: Task }
+  | { kind: "template"; key: string; template: Template }
+  | { kind: "proposal"; key: string; proposal: Proposal }
+  | { kind: "sign"; key: string; agreement: Agreement }
+  | { kind: "terms" | "reward" | "receipt" | "dispute"; key: string; offer: Offer }
+  | { kind: "newday"; key: string; commitment: Commitment };
+
+export function waitingOn(s: State, householdId: string, userId: string): Waiting[] {
+  if (!activeMembership(s, userId, householdId)) return [];
+  const out: Waiting[] = [];
+  for (const task of scoped(s.tasks, householdId)) {
+    if (task.status === "proposed" && task.assigneeId === userId) out.push({ kind: "task", key: `task-${task.id}`, task });
+    if (task.handover?.toId === userId && !task.doneAt) out.push({ kind: "handover", key: `handover-${task.id}`, task });
+  }
+  for (const template of scoped(s.templates, householdId)) {
+    if (template.status === "proposed" && template.assigneeId === userId) out.push({ kind: "template", key: `template-${template.id}`, template });
+  }
+  for (const offer of scoped(s.offers, householdId)) {
+    if (offer.fromId !== userId && offer.takenBy !== userId) continue;
+    const st = offerState(offer);
+    if (st === "renegotiating" && offer.renegotiation?.byId !== userId) out.push({ kind: "terms", key: `terms-${offer.id}`, offer });
+    if (st === "rewardDue" && offer.fromId === userId) out.push({ kind: "reward", key: `reward-${offer.id}`, offer });
+    if (st === "delivered" && offer.takenBy === userId) out.push({ kind: "receipt", key: `receipt-${offer.id}`, offer });
+    if (st === "disputed" && !offer.resolvedBy?.includes(userId)) out.push({ kind: "dispute", key: `dispute-${offer.id}`, offer });
+  }
+  for (const proposal of scoped(s.proposals, householdId)) {
+    if (proposal.status === "open" && proposal.fromId !== userId && !proposal.votes.some((v) => v.userId === userId)) out.push({ kind: "proposal", key: `proposal-${proposal.id}`, proposal });
+  }
+  const agreement = s.agreements.find((a) => a.householdId === householdId);
+  if (agreement && needsSignature(agreement, userId)) out.push({ kind: "sign", key: "sign", agreement });
+  for (const commitment of scoped(s.commitments, householdId)) {
+    if (commitment.renegotiation && commitment.userId !== userId) out.push({ kind: "newday", key: `newday-${commitment.id}`, commitment });
+  }
+  return out;
+}
+
 // ---------- repeating ----------
 
 export function validRepeat(r: Repeat): boolean {

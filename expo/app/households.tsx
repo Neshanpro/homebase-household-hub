@@ -31,7 +31,7 @@ export default function Households() {
       <View className="flex-row items-center gap-item px-margin pt-inset">
         <Avatar user={me} size={56} />
         <View className="flex-1">
-          <Text className="font-display-heavy text-[28px] leading-[34px] text-foreground">{me.name}</Text>
+          <Text className="font-display-heavy text-[28px] leading-[34px] text-primary">{me.name}</Text>
           <Text className="text-[15px] leading-[20px] text-muted-foreground">One account since {monthYear(me.since)}, wherever you live</Text>
         </View>
       </View>
@@ -61,7 +61,7 @@ export default function Households() {
                 <Plate number={household.number} size={44} />
                 <View className="flex-1">
                   <Text className="text-[17px] font-semibold leading-[22px] text-foreground">{household.name}</Text>
-                  <Text className="text-[13px] leading-[18px] text-muted-foreground">
+                  <Text className="text-[13px] leading-[18px] text-label">
                     {membership.role === "admin" ? "Admin" : "Member"} · since {monthYear(membership.joinedAt)}
                   </Text>
                 </View>
@@ -101,7 +101,7 @@ export default function Households() {
                 <Plate number={household.number} size={44} />
                 <View className="flex-1">
                   <Text className="text-[17px] leading-[22px] text-foreground">{household.name}</Text>
-                  <Text className="text-[13px] leading-[18px] text-muted-foreground">
+                  <Text className="text-[13px] leading-[18px] text-label">
                     {monthYear(membership.joinedAt)} to {monthYear(membership.leftAt ?? membership.joinedAt)}
                   </Text>
                 </View>
