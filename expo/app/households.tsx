@@ -59,7 +59,7 @@ export default function Households() {
                 }}
                 className="min-h-[72px] flex-1 flex-row items-center gap-item pl-margin active:bg-secondary"
               >
-                <Plate number={household.number} size={44} />
+                <Plate number="" size={44} />
                 <View className="flex-1">
                   <Text className="text-[17px] font-semibold leading-[22px] text-foreground">{household.name}</Text>
                   <Text className="text-[13px] leading-[18px] text-label">
@@ -99,7 +99,7 @@ export default function Households() {
             <View key={membership.id}>
               {i ? <Line inset={20 + 44 + 12} /> : null}
               <View className="min-h-[64px] flex-row items-center gap-item px-margin" style={{ opacity: 0.75 }}>
-                <Plate number={household.number} size={44} />
+                <Plate number="" size={44} />
                 <View className="flex-1">
                   <Text className="text-[17px] leading-[22px] text-foreground">{household.name}</Text>
                   <Text className="text-[13px] leading-[18px] text-label">

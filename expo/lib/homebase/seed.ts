@@ -32,9 +32,9 @@ export function seed(now: number = Date.now()): State {
   ];
 
   const households = [
-    { id: CALDER, name: "Calder House", number: "", inviteCode: "CALD-7QK", createdAt: now - 290 * DAY },
-    { id: BAKERY, name: "The Old Bakery", number: "2", inviteCode: "BAKE-M4T", createdAt: now - 120 * DAY },
-    { id: FENWICK, name: "Fenwick Road", number: "9", inviteCode: "FENW-92L", createdAt: now - 640 * DAY },
+    { id: CALDER, name: "Calder House", inviteCode: "CALD-7QK", createdAt: now - 290 * DAY },
+    { id: BAKERY, name: "2 The Old Bakery", inviteCode: "BAKE-M4T", createdAt: now - 120 * DAY },
+    { id: FENWICK, name: "9 Fenwick Road", inviteCode: "FENW-92L", createdAt: now - 640 * DAY },
   ];
 
   // Availability is a level only. Nothing says why.
@@ -244,7 +244,7 @@ export function seed(now: number = Date.now()): State {
       ],
   }));
   // The coming days are made from the templates exactly as they are on any later launch.
-  const state: State = materialise({ v: 5, meId: ME, activeHouseholdId: CALDER, users, households, memberships, templates, tasks, taskChanges: [], offers, offerMarks: [], commitments, thanks, agreements, proposals }, today);
+  const state: State = materialise({ v: 6, workspace: "demo", meId: ME, activeHouseholdId: CALDER, users, households, memberships, templates, tasks, taskChanges: [], offers, offerMarks: [], commitments, thanks, agreements, proposals }, today);
   const nextHall = state.tasks.find((t) => t.templateId === "r-hall" && t.day > today);
   return {
     ...state,

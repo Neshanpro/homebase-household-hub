@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/Toast";
 import { firstName, monthYear } from "@/lib/homebase/format";
 import { useHouse } from "@/lib/homebase/hooks";
 import { newInviteCode, removeMember, setRole } from "@/lib/homebase/logic";
-import { act, restoreExamples } from "@/lib/homebase/store";
+import { act, resetDemo } from "@/lib/homebase/store";
 import { readable } from "@/lib/layout";
 import { display, useThemeColors } from "@/lib/theme";
 
@@ -31,7 +31,7 @@ export default function Admin() {
       contentContainerStyle={[readable, { paddingBottom: insets.bottom + 32 }]}
     >
       <View className="flex-row items-center gap-item px-margin pt-inset">
-        <Plate number={household.number} size={56} />
+        <Plate number="" size={56} />
         <View className="flex-1">
           <Text className="font-display-heavy text-[28px] leading-[34px] text-primary">{household.name}</Text>
           <Text className="text-[15px] leading-[20px] text-muted-foreground">Since {monthYear(household.createdAt)}</Text>
@@ -131,8 +131,16 @@ export default function Admin() {
         <Button
           variant="tinted"
           onPress={() => {
-            restoreExamples();
-            toast.show({ message: "Examples put back as they were" });
+            void resetDemo().then((r) =>
+              toast.show({
+                message:
+                  r === "done"
+                    ? "Examples put back. What was here before is kept as a safety copy on this phone."
+                    : r === "noCopy"
+                      ? "Nothing was changed: a safety copy couldn't be made first."
+                      : "The examples are showing, but couldn't be saved on this phone.",
+              }),
+            );
           }}
         >
           Start the examples again

@@ -12,17 +12,18 @@ export interface User {
   name: string;
   initials: string;
   color: string;
+  /** A short bio the person writes themselves; may be empty. */
   about: string;
   /** When the account was created, ms. */
   since: number;
+  /** Set once the person has edited their own profile: they are then shown by their initials, never an example portrait. */
+  avatar?: "initials";
 }
 
 export interface Household {
   id: string;
-  /** Street or building name, such as "Calder Street". */
+  /** What its members call it. A name only: no street address or door number is asked for or kept apart. */
   name: string;
-  /** What is on the door: "14", "2B". */
-  number: string;
   inviteCode: string;
   createdAt: number;
 }
@@ -62,7 +63,11 @@ export interface Template {
   assigneeId: string;
   proposedBy: string;
   /** Proposed for someone else, it produces nothing until they agree. */
-  status: "proposed" | "agreed" | "declined" | "ended";
+  status: "proposed" | "agreed" | "declined" | "ended" | "withdrawn";
+  /** When the person it was proposed to accepted or declined. */
+  answeredAt?: number;
+  /** When its proposer closed it after it was declined. The record of the proposal and the answer stays. */
+  withdrawnAt?: number;
   repeat: Repeat;
   /** Day key of the first occurrence. */
   startDay: string;
@@ -82,8 +87,12 @@ export interface Task {
   /** Day key, YYYY-MM-DD. */
   day: string;
   /** Suggested to someone else, it is theirs only once they accept. */
-  status: "proposed" | "agreed" | "declined";
+  status: "proposed" | "agreed" | "declined" | "withdrawn";
   proposedBy: string;
+  /** When the person it was suggested to accepted or declined. */
+  answeredAt?: number;
+  /** When its proposer closed it after it was declined. The record of the suggestion and the answer stays. */
+  withdrawnAt?: number;
   /** The repeating responsibility this task came from, if any. */
   templateId?: string;
   /** The day the template scheduled it for. With `templateId` it identifies the task: one per template and day, ever. */
@@ -160,6 +169,9 @@ export interface OfferDispute {
   resolvedAt?: number;
   /** The outcome both accepted. */
   outcome?: OfferOutcome;
+  /** Closed without an agreed outcome, because one of the two people left the household. Never an agreement. */
+  closedAt?: number;
+  closedBecause?: "departed";
 }
 
 export interface Offer extends OfferTerms {
@@ -202,7 +214,7 @@ export interface OfferMark {
 export interface CommitmentEvent {
   at: number;
   byId: string;
-  kind: "newDayRequested" | "newDayAgreed" | "newDayRefused" | "requestWithdrawn" | "kept" | "keptUndone" | "missed" | "missedUndone" | "disputed" | "resolutionProposed" | "resolved";
+  kind: "newDayRequested" | "newDayAgreed" | "newDayRefused" | "requestWithdrawn" | "kept" | "keptUndone" | "missed" | "missedUndone" | "disputed" | "resolutionProposed" | "resolved" | "closedUnresolved";
   /** The day involved, for new-day events. */
   due?: string;
   /** How a disagreement was, or is proposed to be, settled. */
@@ -230,6 +242,9 @@ export interface Commitment {
   disputedBy?: string;
   /** How one side proposes to settle the disagreement; it applies only when the other side agrees to the same. */
   resolution?: { outcome: "kept" | "missed" | "open"; byId: string; at: number };
+  /** A disagreement closed without an agreed outcome, because one of the two people left the household. */
+  closedAt?: number;
+  closedBecause?: "departed";
   /** Everything that has happened to this promise, oldest first. */
   events: CommitmentEvent[];
 }
@@ -281,7 +296,12 @@ export interface Agreement {
 }
 
 export interface State {
-  v: 5;
+  v: 6;
+  /**
+   * What this data is. "demo" is the example household, made only by Explore demo and kept on this phone.
+   * "account" is a real person's own data, which starts empty: no example household is ever put into it.
+   */
+  workspace: "demo" | "account";
   meId: string;
   activeHouseholdId: string | null;
   users: User[];

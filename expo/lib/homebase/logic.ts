@@ -881,12 +881,11 @@ export function joinByCode(s: State, userId: string, code: string, now: number):
   };
 }
 
-export function createHousehold(s: State, userId: string, name: string, number: string, now: number): State {
+export function createHousehold(s: State, userId: string, name: string, now: number): State {
   if (!name.trim()) return s;
   const household: Household = {
     id: uid("h"),
     name: name.trim(),
-    number: number.trim() || "1",
     inviteCode: makeInviteCode(name),
     createdAt: now,
   };
@@ -903,11 +902,11 @@ export function switchHousehold(s: State, householdId: string): State {
   return activeMembership(s, s.meId, householdId) ? { ...s, activeHouseholdId: householdId } : s;
 }
 
-export function renameHousehold(s: State, householdId: string, actorId: string, name: string, number: string): State {
+export function renameHousehold(s: State, householdId: string, actorId: string, name: string): State {
   if (!isAdmin(s, householdId, actorId) || !name.trim()) return s;
   return {
     ...s,
-    households: s.households.map((h) => (h.id === householdId ? { ...h, name: name.trim(), number: number.trim() || h.number } : h)),
+    households: s.households.map((h) => (h.id === householdId ? { ...h, name: name.trim() } : h)),
   };
 }
 

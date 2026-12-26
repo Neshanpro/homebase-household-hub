@@ -53,7 +53,7 @@ export default function Add() {
   const rewardOnly = offer ? L.offerState(offer) === "rewardDue" : false;
 
   const [text, setText] = useState(kind === "rename" && household ? household.name : (offer?.title ?? clause?.title ?? ""));
-  const [more, setMore] = useState(kind === "rename" && household ? household.number : (offer?.description ?? clause?.body ?? ""));
+  const [more, setMore] = useState(offer?.description ?? clause?.body ?? "");
   const [reward, setReward] = useState(offer?.reward ?? "");
   const [hasDeadline, setHasDeadline] = useState(Boolean(offer?.deadline));
   const [who, setWho] = useState<string>(params.to ?? (kind === "duty" ? me.id : (others[0]?.user.id ?? "")));
@@ -159,9 +159,9 @@ export default function Add() {
         return toast.show({ message: "Availability updated" });
       }
       case "rename":
-        return done("Changed", (x) => L.renameHousehold(x, hid, me.id, text, more), "It needs a name.");
+        return done("Changed", (x) => L.renameHousehold(x, hid, me.id, text), "It needs a name.");
       case "household":
-        return done(`${text.trim()} started. You're its admin.`, (x) => L.createHousehold(x, me.id, text, more, now), "Give the household a name.");
+        return done(`${text.trim()} started. You're its admin.`, (x) => L.createHousehold(x, me.id, text, now), "Give the household a name.");
       case "join": {
         const found = L.findHouseholdByCode(s, text);
         if (!found) return setError("No household uses that code.");
@@ -188,8 +188,8 @@ export default function Add() {
     clause: { first: "Heading", placeholder: "Bikes", button: others.length ? "Propose to the house" : "Add to the agreement" },
     availability: { button: "Save" },
     join: { first: "Invite code", placeholder: "ABCD-123", button: "Join" },
-    household: { first: "Street or building", placeholder: "Larch Avenue", button: "Start household" },
-    rename: { first: "Street or building", placeholder: "Calder Street", button: "Save" },
+    household: { first: "Household name", placeholder: "Larch House", button: "Start household" },
+    rename: { first: "Household name", placeholder: "Calder House", button: "Save" },
   };
   const t = copy[kind] ?? copy.promise;
   const typed = kind !== "rename" && kind !== "terms" && !clause;
@@ -261,13 +261,6 @@ export default function Add() {
                 ? `${clause ? "The current wording stays" : "Nothing is added"} until everyone else in the house approves. Then it becomes a new version, and the old one is kept.`
                 : "You're the only one here, so it's added straight away."}
             </Hint>
-          </>
-        ) : null}
-
-        {kind === "household" || kind === "rename" ? (
-          <>
-            <Label>Number on the door</Label>
-            <Input value={more} onChangeText={setMore} placeholder="22" maxLength={4} autoCapitalize="characters" className="text-[17px]" />
           </>
         ) : null}
 

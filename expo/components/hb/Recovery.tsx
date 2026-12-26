@@ -1,41 +1,91 @@
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Text } from "@/components/hb/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Text } from "@/components/hb/Text";
 import { Button } from "@/components/ui/Button";
-import { restoreExamples, retryLoad, useStorage } from "@/lib/homebase/store";
+import { enterDemo, resetDemo, retryLoad, retrySave, useStatus } from "@/lib/homebase/store";
 
 /**
- * Shown over the app when what is saved on this phone could not be read. Nothing has been changed or removed:
- * the person either tries again or chooses, themselves, to start from the examples.
+ * Shown over the app while saved data is being read, when it could not be read, when nothing is saved yet, and
+ * when a change could not be saved. It only ever says a safety copy exists when one was written and read back.
  */
 export function Recovery() {
-  const storage = useStorage();
+  const { storage, mode, saving, problem, hasDemo } = useStatus();
   const insets = useSafeAreaInsets();
-  if (storage !== "unreadable") return null;
-  return (
-    <View
-      accessibilityViewIsModal
-      style={[StyleSheet.absoluteFill, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 24 }]}
-      className="justify-between bg-background px-margin"
-    >
-      <View className="gap-item">
-        <Text className="font-display text-[28px] leading-[34px] text-foreground">We couldn't open what's saved on this phone.</Text>
-        <Text className="text-[17px] leading-[24px] text-foreground">
-          Nothing has been deleted. Your saved households, responsibilities, offers and promises are still on this phone, exactly as they were, and a safe copy has been kept.
-        </Text>
-        <Text className="text-[15px] leading-[21px] text-muted-foreground">
-          You can try again, or start from the example data on this phone. Starting from the examples leaves the saved copy where it is.
-        </Text>
-      </View>
-      <View className="gap-stack">
-        <Button className="min-h-[52px]" onPress={retryLoad}>
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (storage === "ready" && mode === "demo") {
+    if (saving !== "error") return null;
+    return (
+      <View accessibilityLiveRegion="polite" className="absolute left-margin right-margin flex-row items-center gap-item rounded-card bg-card p-inset" style={{ top: insets.top + 8 }}>
+        <Text className="flex-1 text-[15px] leading-[20px] text-foreground">Your last change isn't saved on this phone yet.</Text>
+        <Button variant="tinted" onPress={() => void retrySave()}>
           Try again
         </Button>
-        <Button variant="tinted" className="min-h-[52px]" onPress={restoreExamples}>
-          Restore example data
-        </Button>
       </View>
+    );
+  }
+
+  const run = (work: () => Promise<string>) => {
+    if (busy) return;
+    setBusy(true);
+    setNote("");
+    void work().then((message) => {
+      setNote(message);
+      setBusy(false);
+    });
+  };
+  const startDemo = () =>
+    run(async () => {
+      if (storage === "ready") return (await enterDemo()) ? "" : "The demo is open, but couldn't be saved on this phone.";
+      const r = await resetDemo();
+      return r === "done" ? "" : r === "noCopy" ? "Nothing was changed: a safety copy of what is saved couldn't be made first." : "The demo is open, but couldn't be saved on this phone.";
+    });
+
+  const title =
+    storage === "loading" ? "Opening what's saved on this phone…" : storage === "unavailable" ? "This phone's storage didn't answer." : storage === "unreadable" ? "We couldn't open what's saved on this phone." : "HOMEBASE";
+  const body =
+    storage === "loading"
+      ? ""
+      : storage === "unavailable"
+        ? "Nothing has been changed or written. We don't know yet what is saved, so nothing can be started over it."
+        : storage === "unreadable"
+          ? problem?.copy
+            ? "Nothing has been deleted. The saved data is still where it was, and a safety copy of it was made and checked."
+            : "Nothing has been deleted. The saved data is still where it was. A safety copy could not be made, so it will not be replaced."
+          : hasDemo
+            ? "Accounts aren't available in this version. Your demo is still saved on this phone."
+            : "Accounts aren't available in this version. You can look around with a demo household: example people and data, kept on this phone only.";
+
+  return (
+    <View accessibilityViewIsModal style={[StyleSheet.absoluteFill, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 24 }]} className="justify-between bg-background px-margin">
+      <View className="gap-item">
+        <Text accessibilityRole="header" className="font-display text-[28px] leading-[34px] text-foreground">
+          {title}
+        </Text>
+        {body ? <Text className="text-[17px] leading-[24px] text-foreground">{body}</Text> : null}
+        {note ? (
+          <Text accessibilityLiveRegion="polite" className="text-[15px] leading-[21px] text-destructive">
+            {note}
+          </Text>
+        ) : null}
+      </View>
+      {storage === "loading" ? null : (
+        <View className="gap-stack">
+          {storage === "ready" ? null : (
+            <Button className="min-h-[52px]" onPress={retryLoad}>
+              Try again
+            </Button>
+          )}
+          {storage === "unavailable" ? null : (
+            <Button variant={storage === "ready" ? "default" : "tinted"} className="min-h-[52px]" disabled={busy} onPress={startDemo}>
+              {storage === "ready" ? "Explore demo" : "Start the demo again (safety copy first)"}
+            </Button>
+          )}
+        </View>
+      )}
     </View>
   );
 }

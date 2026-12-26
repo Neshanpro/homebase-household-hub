@@ -78,7 +78,7 @@ export function monthYear(at: number): string {
 }
 
 /** "14 Calder Street", or just the name for a household known by its name alone. */
-export const houseLabel = (h: Household) => (h.number ? `${h.number} ${h.name}` : h.name);
+export const houseLabel = (h: Household) => h.name;
 export const firstName = (name: string) => name.split(" ")[0];
 
 const list = (parts: string[]) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`);
