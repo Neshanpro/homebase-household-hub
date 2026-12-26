@@ -134,7 +134,7 @@ export function seed(now: number = Date.now()): State {
     {
       id: "o-11", householdId: CALDER, fromId: "u-bea", title: "Water my plants while I'm away", reward: "A bottle of the good olive oil", createdAt: now - 12 * DAY, takenBy: "u-tomas", takenAt: now - 11 * DAY, doneAt: now - 5 * DAY,
       deliveredAt: now - 3 * DAY, receiptRefusedAt: now - 2 * DAY,
-      disputes: [{ id: "d-11", openedBy: "u-tomas", openedAt: now - 2 * DAY, reason: "notReceived", responses: [{ userId: "u-bea", at: now - 1 * DAY }] }],
+      disputes: [{ id: "d-11", openedBy: "u-tomas", openedAt: now - 2 * DAY, reason: "notReceived", responses: [{ userId: "u-bea", at: now - 1 * DAY, outcome: "received" }] }],
     },
     { id: "o-6", householdId: CALDER, fromId: "u-kofi", title: "Collect my parcel from the depot", reward: "A lift to the station on Friday", createdAt: now - 14 * DAY, takenBy: ME, takenAt: now - 14 * DAY + HOUR, doneAt: now - 13 * DAY, deliveredAt: now - 11 * DAY, receivedAt: now - 11 * DAY },
     { id: "o-7", householdId: CALDER, fromId: ME, title: "Hoover the stairs for me this Sunday", reward: "Cinema ticket, my treat", createdAt: now - 17 * DAY, takenBy: "u-bea", takenAt: now - 17 * DAY + HOUR, doneAt: now - 16 * DAY, deliveredAt: now - 14 * DAY, receivedAt: now - 14 * DAY },
@@ -235,7 +235,7 @@ export function seed(now: number = Date.now()): State {
         ...(c.missedAt ? [{ at: c.missedAt, byId: c.userId, kind: "missed" as const }] : []),
       ],
   }));
-  let state: State = { v: 3, meId: ME, activeHouseholdId: CALDER, users, households, memberships, templates, tasks, taskChanges: [], offers, commitments, thanks, agreements, proposals };
+  let state: State = { v: 4, meId: ME, activeHouseholdId: CALDER, users, households, memberships, templates, tasks, taskChanges: [], offers, commitments, thanks, agreements, proposals };
   // The coming days are made from the templates exactly as they are on any later launch.
   state = materialise(state, today);
   const nextHall = state.tasks.find((t) => t.templateId === "r-hall" && t.day > today);

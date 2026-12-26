@@ -13,9 +13,16 @@ import { useHouse } from "@/lib/homebase/hooks";
 import * as L from "@/lib/homebase/logic";
 import { OFFER_STATE } from "@/lib/homebase/offerText";
 import { act } from "@/lib/homebase/store";
-import type { State, User } from "@/lib/homebase/types";
+import type { OfferOutcome, State, User } from "@/lib/homebase/types";
 import { readable } from "@/lib/layout";
 import { useThemeColors } from "@/lib/theme";
+
+const OUTCOME: Record<OfferOutcome, string> = {
+  received: "the reward was received",
+  giveAgain: "the reward is given again",
+  termsStand: "the agreed terms stand",
+  calledOff: "the agreement is called off",
+};
 
 function Term({ label, children, was }: { label: string; children: string; was?: string }) {
   return (
@@ -71,6 +78,10 @@ export default function OfferScreen() {
   const otherName = other ? firstName(other.name) : "them";
   const r = L.pendingNegotiation(o);
   const dispute = L.openDispute(o);
+  const mine = dispute ? L.lastResponse(dispute, me.id) : undefined;
+  const theirs = dispute ? L.lastResponse(dispute, iOffered ? o.takenBy : o.fromId) : undefined;
+  // Their latest suggestion is one I have not answered.
+  const waitingMe = Boolean(party && theirs && (!mine || theirs.at > mine.at));
   const name = (id: string | undefined) => (id === me.id ? "you" : firstName(s.users.find((u) => u.id === id)?.name ?? ""));
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   const askedBy = r ? firstName(s.users.find((u) => u.id === r.byId)?.name ?? "") : "";
@@ -104,8 +115,8 @@ export default function OfferScreen() {
     if (n.decision === "withdrawn") facts.push([`${cap(name(n.responderId))} took the request back`, n.decidedAt]);
   }
   for (const d of o.disputes) {
-    for (const x of d.responses) facts.push([`${cap(name(x.userId))} said it's sorted`, x.at]);
-    facts.push(["Disagreement sorted by both", d.resolvedAt]);
+    for (const x of d.responses) facts.push([`${cap(name(x.userId))} suggested: ${OUTCOME[x.outcome]}`, x.at]);
+    if (d.outcome) facts.push([`Settled by both: ${OUTCOME[d.outcome]}`, d.resolvedAt]);
   }
   const shown = facts.filter((f): f is [string, number] => Boolean(f[1])).sort((a, b) => a[1] - b[1]);
   const first = o.acceptedTerms;
@@ -233,16 +244,31 @@ export default function OfferScreen() {
           <Panel className="gap-item">
             <Text className="font-display-semi text-[17px] leading-[22px] text-foreground">{party ? "You two don't agree on this yet" : `${firstName(from.name)} and ${taker ? firstName(taker.name) : ""} don't agree on this yet`}</Text>
             <Text className="text-[15px] leading-[21px] text-foreground">
-              {dispute?.reason === "notReceived" ? "One says the reward was given, the other that it hasn't arrived." : "A change to the terms was asked for and not agreed."} It's between the two of {party ? "you" : "them"} to talk through. When it's sorted, both say so here.
+              {dispute?.reason === "notReceived" ? "One says the reward was given, the other that it hasn't arrived." : "A change to the terms was asked for and not agreed."} It's between the two of {party ? "you" : "them"} to talk through. It is settled when one of {party ? "you" : "them"} suggests an outcome and the other agrees.
             </Text>
-            {party ? (
-              dispute?.responses.some((x) => x.userId === me.id) ? (
-                <Text className="text-[13px] leading-[18px] text-label">You've said it's sorted. Waiting for {otherName}.</Text>
-              ) : (
-                <View className="flex-row">
-                  <Button onPress={() => record(dispute?.responses.length ? "Sorted between you" : `Noted. Waiting for ${otherName}.`, (x) => L.resolveDispute(x, o.id, me.id, Date.now()))}>It's sorted</Button>
-                </View>
-              )
+            {dispute?.responses.length ? (
+              <Text className="text-[13px] leading-[18px] text-label">
+                {waitingMe && theirs ? `${cap(name(theirs.userId))} suggests: ${OUTCOME[theirs.outcome]}. It applies if you agree.` : mine ? `You suggest: ${OUTCOME[mine.outcome]}. Waiting for ${otherName}.` : theirs ? `${cap(name(theirs.userId))} suggests: ${OUTCOME[theirs.outcome]}.` : ""}
+              </Text>
+            ) : null}
+            {party && dispute ? (
+              <View className="flex-row flex-wrap items-center gap-stack">
+                {waitingMe && theirs ? (
+                  <Button onPress={() => record("Settled between you", (x) => L.resolveDispute(x, o.id, me.id, theirs.outcome, Date.now()))}>Agree</Button>
+                ) : null}
+                {L.disputeOutcomes(o, dispute)
+                  .filter((x) => x !== mine?.outcome && !(waitingMe && x === theirs?.outcome))
+                  .map((x) => (
+                    <Button
+                      key={x}
+                      variant="tinted"
+                      accessibilityLabel={`Suggest: ${OUTCOME[x]}`}
+                      onPress={() => record(theirs?.outcome === x ? "Settled between you" : `Suggested. It applies when ${otherName} agrees.`, (y) => L.resolveDispute(y, o.id, me.id, x, Date.now()))}
+                    >
+                      {cap(OUTCOME[x])}
+                    </Button>
+                  ))}
+              </View>
             ) : null}
           </Panel>
         </View>

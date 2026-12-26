@@ -636,23 +636,38 @@ describe("voluntary offers", () => {
     expect(L.offerState(offer(received, "o-4"))).toBe("settled");
   });
 
-  test("'not received' is a disagreement, ended only when both say it is sorted", () => {
+  test("'not received' is a disagreement, ended only by an outcome both accept", () => {
     // o-5: Tomás says the pastries were given; Asha did the task.
     const s = L.answerReceipt(s0(), "o-5", ME, false, NOW);
     expect(L.offerState(offer(s, "o-5"))).toBe("disputed");
     expect(offer(s, "o-5").receiptRefusedAt).toBe(NOW);
-    expect(L.resolveDispute(s, "o-5", BEA, NOW)).toBe(s);
-    const one = L.resolveDispute(s, "o-5", ME, NOW + 1);
+    // Not a party, admin or not: no say. An outcome that does not fit: refused.
+    expect(L.resolveDispute(s, "o-5", BEA, "received", NOW)).toBe(s);
+    expect(L.resolveDispute(s, "o-5", ME, "calledOff", NOW)).toBe(s);
+    // I put forward "give it again". Alone, that changes nothing about the offer.
+    const one = L.resolveDispute(s, "o-5", ME, "giveAgain", NOW + 1);
     expect(L.offerState(offer(one, "o-5"))).toBe("disputed");
-    expect(L.resolveDispute(one, "o-5", ME, NOW + 1)).toBe(one);
-    const both = L.resolveDispute(one, "o-5", TOMAS, NOW + 2);
+    expect(offer(one, "o-5").deliveredAt).toBe(offer(s, "o-5").deliveredAt);
+    expect(L.resolveDispute(one, "o-5", ME, "giveAgain", NOW + 1)).toBe(one);
+    // Tomás puts forward something else: still open, both statements kept.
+    const two = L.resolveDispute(one, "o-5", TOMAS, "received", NOW + 2);
+    expect(L.offerState(offer(two, "o-5"))).toBe("disputed");
+    // I accept his: settled as received.
+    const both = L.resolveDispute(two, "o-5", ME, "received", NOW + 3);
     expect(L.offerState(offer(both, "o-5"))).toBe("settled");
-    // The record still shows there was a disagreement.
+    expect(offer(both, "o-5").receivedAt).toBe(NOW + 3);
     expect(offer(both, "o-5").disputes).toEqual([
-      { id: expect.any(String), openedBy: ME, openedAt: NOW, reason: "notReceived", responses: [{ userId: ME, at: NOW + 1 }, { userId: TOMAS, at: NOW + 2 }], resolvedAt: NOW + 2 },
+      {
+        id: expect.any(String), openedBy: ME, openedAt: NOW, reason: "notReceived", resolvedAt: NOW + 3, outcome: "received",
+        responses: [{ userId: ME, at: NOW + 1, outcome: "giveAgain" }, { userId: TOMAS, at: NOW + 2, outcome: "received" }, { userId: ME, at: NOW + 3, outcome: "received" }],
+      },
     ]);
-    // Sorted, it cannot be reopened or re-answered by one side.
-    expect(L.resolveDispute(both, "o-5", ME, NOW + 3)).toBe(both);
+    // Or he accepts mine: the reward is owed again.
+    const again = L.resolveDispute(one, "o-5", TOMAS, "giveAgain", NOW + 2);
+    expect(L.offerState(offer(again, "o-5"))).toBe("rewardDue");
+    expect(offer(again, "o-5").disputes[0]).toMatchObject({ outcome: "giveAgain", resolvedAt: NOW + 2 });
+    // Settled, it cannot be reopened or re-answered by one side.
+    expect(L.resolveDispute(both, "o-5", ME, "giveAgain", NOW + 4)).toBe(both);
   });
 
   test("an offer without a reward is settled when the task is done", () => {
@@ -701,8 +716,15 @@ describe("voluntary offers", () => {
     const refused = L.answerRenegotiation(s, "o-10", ME, false, NOW);
     expect(L.offerState(offer(refused, "o-10"))).toBe("disputed");
     expect(offer(refused, "o-10").deadline).toBe(offer(s, "o-10").deadline);
-    const sorted = L.resolveDispute(L.resolveDispute(refused, "o-10", ME, NOW + 1), "o-10", KOFI, NOW + 2);
+    const sorted = L.resolveDispute(L.resolveDispute(refused, "o-10", ME, "termsStand", NOW + 1), "o-10", KOFI, "termsStand", NOW + 2);
     expect(L.offerState(offer(sorted, "o-10"))).toBe("accepted");
+    expect(offer(sorted, "o-10")).toMatchObject({ deadline: offer(s, "o-10").deadline, takenBy: KOFI });
+    // Or both accept calling it off: the offer is open again, and the disagreement stays on its record.
+    const off = L.resolveDispute(L.resolveDispute(refused, "o-10", KOFI, "calledOff", NOW + 1), "o-10", ME, "calledOff", NOW + 2);
+    expect(L.offerState(offer(off, "o-10"))).toBe("open");
+    expect(offer(off, "o-10").disputes[0]).toMatchObject({ outcome: "calledOff", reason: "changeRefused" });
+    // Once the task is done, calling it off is no longer an outcome.
+    expect(L.disputeOutcomes(offer(s, "o-11"), L.openDispute(offer(s, "o-11"))!)).toEqual(["received", "giveAgain"]);
   });
 
   test("calling an agreement off also needs both, and only before the task is done", () => {

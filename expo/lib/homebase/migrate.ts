@@ -5,7 +5,7 @@ import type { Commitment, CommitmentEvent, Offer, OfferDispute, OfferNegotiation
 // responsibility, offer, promise, thank-you and agreement that was saved comes through, and each field that is
 // new gets an explicit starting value here.
 
-export const CURRENT = 3;
+export const CURRENT = 4;
 
 type Rec = Record<string, unknown>;
 const isRec = (x: unknown): x is Rec => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -55,7 +55,11 @@ function offer(o: Rec): Offer {
   const id = String(o.id);
   const taken = str(o.takenBy) ? o.takenBy : undefined;
   const negotiations: OfferNegotiation[] = Array.isArray(o.negotiations) ? (o.negotiations as OfferNegotiation[]) : [];
-  const disputes: OfferDispute[] = Array.isArray(o.disputes) ? (o.disputes as OfferDispute[]) : [];
+  // Before outcomes were named, "it's sorted" meant the plain reading: the reward did arrive, or the agreed terms stand.
+  const disputes: OfferDispute[] = (Array.isArray(o.disputes) ? (o.disputes as OfferDispute[]) : []).map((d) => {
+    const plain = d.reason === "notReceived" ? ("received" as const) : ("termsStand" as const);
+    return { ...d, responses: d.responses.map((r) => ({ ...r, outcome: r.outcome ?? plain })), outcome: d.resolvedAt ? (d.outcome ?? plain) : undefined };
+  });
   if (isRec(renegotiation) && str(renegotiation.byId) && !Array.isArray(o.negotiations)) {
     negotiations.push({ id: `n-${id}-m`, byId: renegotiation.byId, at: num(renegotiation.at) ?? 0, terms: str(renegotiation.title) ? termsOf(renegotiation) : termsOf(o), release: renegotiation.release === true ? true : undefined });
   }
@@ -70,8 +74,9 @@ function offer(o: Rec): Offer {
       openedAt: opened,
       reason: notReceived ? "notReceived" : "changeRefused",
       // The old data kept who had said it was sorted, not when: the closing time, or the opening time, stands in.
-      responses: (Array.isArray(resolvedBy) ? resolvedBy.filter(str) : []).map((userId) => ({ userId, at: closed ?? opened })),
+      responses: (Array.isArray(resolvedBy) ? resolvedBy.filter(str) : []).map((userId) => ({ userId, at: closed ?? opened, outcome: notReceived ? ("received" as const) : ("termsStand" as const) })),
       resolvedAt: closed !== undefined && closed >= opened ? closed : undefined,
+      outcome: closed !== undefined && closed >= opened ? (notReceived ? "received" : "termsStand") : undefined,
     });
   }
   return {
@@ -106,7 +111,7 @@ function commitment(c: Rec): Commitment {
 export function migrate(raw: unknown): State | null {
   if (!isRec(raw)) return null;
   const v = raw.v;
-  if (v !== 1 && v !== 2 && v !== CURRENT) return null;
+  if (v !== 1 && v !== 2 && v !== 3 && v !== CURRENT) return null;
   if (!str(raw.meId)) return null;
   if (raw.activeHouseholdId !== null && !str(raw.activeHouseholdId)) return null;
   if (!rows(raw.users, "id", "name") || !rows(raw.households, "id", "name") || !rows(raw.memberships, "id", "userId", "householdId", "role")) return null;

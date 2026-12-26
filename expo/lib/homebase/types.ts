@@ -141,7 +141,13 @@ export interface OfferNegotiation {
   decidedAt?: number;
 }
 
-/** A disagreement between the two parties, with each one's statement that it is sorted. */
+/**
+ * How a disagreement is settled. About a reward: it was received after all, or it is to be given again.
+ * About a refused change: the agreed terms stand, or the agreement is called off.
+ */
+export type OfferOutcome = "received" | "giveAgain" | "termsStand" | "calledOff";
+
+/** A disagreement between the two parties, with every outcome either of them has put forward. */
 export interface OfferDispute {
   id: string;
   openedBy: string;
@@ -149,9 +155,11 @@ export interface OfferDispute {
   reason: "notReceived" | "changeRefused";
   /** The refused request, when that is what opened it. */
   negotiationId?: string;
-  /** Each party's "it's sorted", with when they said it. Both are needed. */
-  responses: { userId: string; at: number }[];
+  /** Each outcome a party has put forward, oldest first, never edited. It is settled when one accepts the other's. */
+  responses: { userId: string; at: number; outcome: OfferOutcome }[];
   resolvedAt?: number;
+  /** The outcome both accepted. */
+  outcome?: OfferOutcome;
 }
 
 export interface Offer extends OfferTerms {
@@ -263,7 +271,7 @@ export interface Agreement {
 }
 
 export interface State {
-  v: 3;
+  v: 4;
   meId: string;
   activeHouseholdId: string | null;
   users: User[];

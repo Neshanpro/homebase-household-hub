@@ -1,4 +1,4 @@
-import type { Agreement, Availability, Commitment, CommitmentEvent, Household, Membership, Offer, OfferDispute, OfferNegotiation, OfferTerms, Proposal, Repeat, Role, State, Task, TaskChange, Template, User } from "./types";
+import type { Agreement, Availability, Commitment, CommitmentEvent, Household, Membership, Offer, OfferDispute, OfferNegotiation, OfferOutcome, OfferTerms, Proposal, Repeat, Role, State, Task, TaskChange, Template, User } from "./types";
 
 // HOMEBASE keeps records, never scores: nothing here ranks members, tallies a balance or penalises anyone.
 
@@ -193,7 +193,11 @@ export function waitingOn(s: State, householdId: string, userId: string): Waitin
     if (st === "renegotiating" && pendingNegotiation(offer)?.byId !== userId) out.push({ kind: "terms", key: `terms-${offer.id}`, offer });
     if (st === "rewardDue" && offer.fromId === userId) out.push({ kind: "reward", key: `reward-${offer.id}`, offer });
     if (st === "delivered" && offer.takenBy === userId) out.push({ kind: "receipt", key: `receipt-${offer.id}`, offer });
-    if (st === "disputed" && !openDispute(offer)?.responses.some((r) => r.userId === userId)) out.push({ kind: "dispute", key: `dispute-${offer.id}`, offer });
+    const open = openDispute(offer);
+    // Waiting on this member while the other party's latest word is not one they have matched.
+    const theirs = open ? lastResponse(open, offer.fromId === userId ? offer.takenBy : offer.fromId) : undefined;
+    const mine = open ? lastResponse(open, userId) : undefined;
+    if (st === "disputed" && open && (!mine || (theirs && theirs.at > mine.at))) out.push({ kind: "dispute", key: `dispute-${offer.id}`, offer });
   }
   for (const proposal of scoped(s.proposals, householdId)) {
     if (proposal.status === "open" && proposal.fromId !== userId && !proposal.votes.some((v) => v.userId === userId)) out.push({ kind: "proposal", key: `proposal-${proposal.id}`, proposal });
@@ -527,19 +531,41 @@ export function cancelRenegotiation(s: State, id: string, actorId: string, now: 
   return { ...s, offers: swap(s.offers, id, { ...o, negotiations: o.negotiations.map((n) => (n.id === r.id ? { ...n, decision: "withdrawn" as const, responderId: actorId, decidedAt: now } : n)) }) };
 }
 
+/** The outcomes that can settle a disagreement, given what it is about and where the offer stands. */
+export function disputeOutcomes(o: Offer, d: OfferDispute): OfferOutcome[] {
+  if (d.reason === "notReceived") return ["received", "giveAgain"];
+  return o.doneAt ? ["termsStand"] : ["termsStand", "calledOff"];
+}
+
+/** What a party last put forward in a disagreement, if anything. */
+export function lastResponse(d: OfferDispute, userId: string | undefined) {
+  return d.responses.filter((r) => r.userId === userId).pop();
+}
+
 /**
- * A disagreement ends only when both parties have said it is sorted; one alone changes nothing but their own
- * statement. Nobody else, admin or not, can resolve it. The disagreement and both statements stay on the record.
+ * A disagreement ends only with an explicit outcome both parties accept. One party puts an outcome forward; it
+ * applies when the other accepts that same outcome, and until then nothing about the offer changes. Putting
+ * forward something else is added to the record, not written over it. Nobody else, admin or not, can settle it.
  */
-export function resolveDispute(s: State, id: string, actorId: string, now: number): State {
+export function resolveDispute(s: State, id: string, actorId: string, outcome: OfferOutcome, now: number): State {
   const o = s.offers.find((x) => x.id === id);
   const d = o ? openDispute(o) : undefined;
-  if (!o || !d || !partyTo(o, actorId) || d.responses.some((r) => r.userId === actorId)) return s;
-  const responses = [...d.responses, { userId: actorId, at: now }];
-  const both = [o.fromId, o.takenBy].every((u) => responses.some((r) => r.userId === u));
-  const disputes = o.disputes.map((x) => (x.id === d.id ? { ...x, responses, resolvedAt: both ? now : undefined } : x));
-  const receivedAt = both && d.reason === "notReceived" && o.deliveredAt && !o.receivedAt ? now : o.receivedAt;
-  return { ...s, offers: swap(s.offers, id, { ...o, disputes, receivedAt }) };
+  if (!o || !d || !partyTo(o, actorId) || !disputeOutcomes(o, d).includes(outcome)) return s;
+  if (lastResponse(d, actorId)?.outcome === outcome) return s;
+  const other = o.fromId === actorId ? o.takenBy : o.fromId;
+  const agreed = lastResponse(d, other)?.outcome === outcome;
+  const responses = [...d.responses, { userId: actorId, at: now, outcome }];
+  const disputes = o.disputes.map((x) => (x.id === d.id ? { ...x, responses, ...(agreed ? { resolvedAt: now, outcome } : {}) } : x));
+  if (!agreed) return { ...s, offers: swap(s.offers, id, { ...o, disputes }) };
+  const settled: Offer =
+    outcome === "received"
+      ? { ...o, disputes, receivedAt: now }
+      : outcome === "giveAgain"
+        ? { ...o, disputes, deliveredAt: undefined }
+        : outcome === "calledOff"
+          ? { ...o, disputes, takenBy: undefined, takenAt: undefined, acceptedTerms: undefined }
+          : { ...o, disputes };
+  return { ...s, offers: swap(s.offers, id, settled) };
 }
 
 // ----- promises -----
