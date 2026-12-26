@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { openAdd } from "@/components/hb/actions";
 import { Text } from "@/components/hb/Text";
-import { Answer, Avatar, Check, Fab, Menu, type MenuAction, NoHouse, Status, useChange } from "@/components/hb/ui";
+import { Answer, Avatar, Check, Fab, Menu, type MenuAction, NoHouse, Status, Tile, useChange } from "@/components/hb/ui";
 import { Button } from "@/components/ui/Button";
 import { firstName, nearDay, soft } from "@/lib/homebase/format";
 import { useHouse } from "@/lib/homebase/hooks";
@@ -12,7 +12,7 @@ import * as L from "@/lib/homebase/logic";
 import { PROMISE_STATE } from "@/lib/homebase/offerText";
 import type { Commitment } from "@/lib/homebase/types";
 import { readable } from "@/lib/layout";
-import { useDepth, useThemeColors } from "@/lib/theme";
+import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 const SETTLE = { kept: "kept", missed: "not having happened", open: "still open" } as const;
@@ -22,7 +22,6 @@ export default function Promises() {
   const { s, me, household, hid, today } = useHouse();
   const insets = useSafeAreaInsets();
   const c = useThemeColors();
-  const depth = useDepth();
   const { change, record } = useChange();
 
   if (!household) return <NoHouse />;
@@ -75,7 +74,7 @@ export default function Promises() {
       menu.push({ label: "I don't agree it was kept", onPress: () => record("Marked as disputed", (x) => L.disputeCommitment(x, p.id, me.id, Date.now())) });
     }
     return (
-      <View style={[readable, depth]} className="mx-inset rounded-card bg-card">
+      <Tile>
         <View className={cn("min-h-[64px] flex-row items-center pr-[2px]", isMine && !p.missedAt ? "pl-[6px]" : "pl-inset")}>
           {isMine && !p.missedAt ? (
             <Check shape="round" done={Boolean(p.keptAt)} label={`Kept: ${p.text}`} onPress={() => change(p.keptAt ? "Marked as not kept yet" : "Promise kept", (x) => L.setCommitmentKept(x, p.id, me.id, !p.keptAt, Date.now()))} />
@@ -126,7 +125,7 @@ export default function Promises() {
               ))}
           </View>
         ) : null}
-      </View>
+      </Tile>
     );
   };
 

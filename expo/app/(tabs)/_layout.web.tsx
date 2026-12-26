@@ -16,7 +16,7 @@ export default function TabsLayout() {
           name={tab.name}
           options={{
             title: tab.title,
-            tabBarIcon: ({ color, size, focused }) => <Icon name={focused ? `${tab.icon}.fill` : tab.icon} color={color} size={size} />,
+            tabBarIcon: ({ color, size, focused }) => <Icon name={focused ? `${tab.icon}.fill` : tab.icon} color={String(color)} size={size} />,
           }}
         />
       ))}

@@ -39,7 +39,7 @@ export default function Today() {
         <View style={readable}>
           <View className="h-[48px] flex-row items-center justify-between pl-margin pr-[8px]">
             <View className="flex-row items-center gap-stack" accessible accessibilityLabel="Homebase">
-              <Icon name="house.fill" size={22} color={c.primary} />
+              <Icon name="house" size={24} color={c.primary} />
               <Text className="font-display-heavy text-[17px] leading-[22px] text-primary" style={{ letterSpacing: 1.2 }}>
                 HOMEBASE
               </Text>
@@ -50,7 +50,7 @@ export default function Today() {
               onPress={() => router.push("/replies")}
               className="h-[44px] w-[44px] items-center justify-center active:opacity-60"
             >
-              <Icon name="bell" size={24} color={c.foreground} />
+              <Icon name="bell.fill" size={24} color={c.primary} />
               {waiting.length ? <View className="absolute right-[10px] top-[9px] h-[9px] w-[9px] rounded-full bg-coral" style={{ borderWidth: 1.5, borderColor: c.background }} /> : null}
             </Pressable>
           </View>
@@ -70,8 +70,8 @@ export default function Today() {
 
           <View>
             {/* The plant leans in from the right edge, behind nothing that can be pressed. */}
-            <Image source={plantPicture} contentFit="contain" accessible={false} style={{ position: "absolute", right: -34, top: -18, width: 150, height: 210 }} />
-            <View className="gap-stack pb-group pl-margin pr-[128px] pt-item">
+            <Image source={plantPicture} contentFit="contain" accessible={false} style={{ position: "absolute", right: -30, top: -34, width: 128, height: 178 }} />
+            <View className="gap-stack pb-group pl-margin pr-[112px] pt-item">
               <Text accessibilityRole="header" className="font-display-heavy text-[32px] leading-[38px] text-foreground">
                 {greeting(now)},{"\n"}
                 {firstName(me.name)}

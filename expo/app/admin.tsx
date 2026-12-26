@@ -3,7 +3,7 @@ import { ScrollView, View } from "react-native";
 import { Text } from "@/components/hb/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Avatar, Line, NoHouse, Plate, SectionTitle } from "@/components/hb/ui";
+import { Avatar, Card, Line, NavRow, NoHouse, Plate, SectionTitle } from "@/components/hb/ui";
 import { MenuButton } from "@/components/native";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -117,6 +117,11 @@ export default function Admin() {
           </View>
         );
       })}
+
+      <SectionTitle>Your account</SectionTitle>
+      <Card>
+        <NavRow icon="house" label="Your households" sub="Switch, join, start or leave a household" onPress={() => router.push("/households")} />
+      </Card>
 
       <SectionTitle>Example data</SectionTitle>
       <Text className="px-margin text-[15px] leading-[20px] text-muted-foreground">

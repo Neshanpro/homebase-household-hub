@@ -1,176 +1,75 @@
+import { Image } from "expo-image";
 import { router } from "expo-router";
-import { FlatList, Pressable, View } from "react-native";
-import { Text } from "@/components/hb/Text";
+import { Pressable, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Appreciate, Avatar, Icon, Line, NavRow, NoHouse, Plate, SectionTitle, useTabBottom } from "@/components/hb/ui";
-import { Button } from "@/components/ui/Button";
-import { tick } from "@/lib/haptics";
-import { ago, availabilityLabel, firstName, monthYear, nearDay, soft } from "@/lib/homebase/format";
+import { Text } from "@/components/hb/Text";
+import { Icon, Line, Menu, NoHouse, useTabBottom } from "@/components/hb/ui";
 import { useHouse } from "@/lib/homebase/hooks";
-import { availabilityOf, scoped, toggleAppreciation } from "@/lib/homebase/logic";
-import { act } from "@/lib/homebase/store";
-import type { Task, Thanks } from "@/lib/homebase/types";
+import { availabilityCounts } from "@/lib/homebase/logic";
+import { housePicture } from "@/lib/homebase/pictures";
 import { readable } from "@/lib/layout";
 import { useThemeColors } from "@/lib/theme";
 
-type Entry = { key: string; at: number; task?: Task; thanks?: Thanks };
+function Row({ icon, label, sub, onPress }: { icon: string; label: string; sub?: string; onPress: () => void }) {
+  const c = useThemeColors();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={sub ? `${label}. ${sub}` : label} onPress={onPress} className="min-h-[64px] flex-row items-center gap-inset px-margin active:bg-secondary">
+      <Icon name={icon} size={24} color={c.foreground} />
+      <View className="flex-1">
+        <Text className="text-[17px] font-semibold leading-[22px] text-foreground">{label}</Text>
+        {sub ? <Text className="text-[13px] leading-[18px] text-label">{sub}</Text> : null}
+      </View>
+      <Icon name="chevron.right" size={20} />
+    </Pressable>
+  );
+}
 
 export default function House() {
-  const { s, me, household, hid, now, today, admin, members } = useHouse();
+  const { s, household, hid, today, admin, members } = useHouse();
+  const insets = useSafeAreaInsets();
   const bottom = useTabBottom();
-  const c = useThemeColors();
 
   if (!household) return <NoHouse />;
 
-  const user = (id: string) => s.users.find((u) => u.id === id)!;
-  const name = (id: string) => (id === me.id ? "You" : firstName(user(id).name));
-  // What has been happening here lately: finished responsibilities and thank-yous, newest first.
-  const lately: Entry[] = [
-    ...scoped(s.tasks, hid)
-      .filter((t) => t.doneAt)
-      .map((t) => ({ key: t.id, at: t.doneAt ?? 0, task: t })),
-    ...scoped(s.thanks, hid).map((k) => ({ key: k.id, at: k.at, thanks: k })),
-  ]
-    .sort((a, b) => b.at - a.at)
-    .slice(0, 8);
-
-  const header = (
-    <View>
-      <View style={readable}>
-        <View className="flex-row items-center gap-item px-margin pt-stack">
-          <Plate number={household.number} size={44} />
-          <View className="flex-1">
-            <Text accessibilityRole="header" className="font-display text-[22px] leading-[28px] text-primary">{household.name}</Text>
-            <Text className="text-[15px] leading-[20px] text-muted-foreground">
-              Home to {members.length} {members.length === 1 ? "person" : "people"} since {monthYear(household.createdAt)}
-            </Text>
-          </View>
-        </View>
-
-        <SectionTitle>Who lives here</SectionTitle>
-        {members.map(({ user: u, membership }, i) => {
-          const a = availabilityOf(membership, today);
-          const isMe = u.id === me.id;
-          return (
-            <View key={u.id}>
-              {i ? <Line inset={20 + 40 + 12} /> : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${u.name}${membership.role === "admin" ? ", admin" : ""}`}
-                onPress={() => router.push({ pathname: "/member/[id]", params: { id: u.id } })}
-                className="min-h-[64px] flex-row items-center gap-item px-margin active:bg-secondary"
-              >
-                <Avatar user={u} size={40} />
-                <View className="flex-1">
-                  <Text className="text-[17px] leading-[22px] text-foreground">{isMe ? `${u.name} (you)` : u.name}</Text>
-                  <Text className="text-[13px] leading-[18px] text-label">
-                    {a.level ? `${availabilityLabel[a.level]}${a.temporary && a.until ? ` until ${soft(nearDay(a.until, today))}` : ""}` : "Availability not set"}
-                  </Text>
-                </View>
-                <Icon name="chevron.right" size={20} />
-              </Pressable>
-            </View>
-          );
-        })}
-        <View className="flex-row px-[4px] pt-inline">
-          <Button variant="ghost" onPress={() => router.push({ pathname: "/add", params: { kind: "availability" } })}>
-            Set your availability
-          </Button>
-        </View>
-
-        <SectionTitle
-          action={
-            members.length > 1 ? (
-              <Button variant="ghost" onPress={() => router.push({ pathname: "/add", params: { kind: "thanks" } })}>
-                Say thanks
-              </Button>
-            ) : undefined
-          }
-        >
-          Lately
-        </SectionTitle>
-      </View>
-    </View>
-  );
-
-  const footer = (
-    <View style={readable} className="pt-group">
-      <NavRow icon="gearshape" label={admin ? "Household settings" : "Household details"} onPress={() => router.push("/admin")} />
-      <Line inset={20 + 22 + 12} />
-      <NavRow icon="person.circle" label="Your households" onPress={() => router.push("/households")} />
-      <View className="items-center gap-inline px-margin pt-pause">
-        <Text className="text-center text-[13px] leading-[18px] text-label">Homebase. Share the load. Keep the promises.</Text>
-      </View>
-    </View>
-  );
+  const admins = members.filter((m) => m.membership.role === "admin").length;
+  const a = availabilityCounts(s, hid, today);
+  const parts = [a.usual ? `${a.usual} usual` : "", a.more ? `${a.more} more` : "", a.limited ? `${a.limited} limited` : ""].filter(Boolean);
 
   return (
-    <FlatList
-      style={{ flex: 1, backgroundColor: c.background }}
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ paddingBottom: bottom }}
-      data={lately}
-      keyExtractor={(e) => e.key}
-      ListHeaderComponent={header}
-      ListFooterComponent={footer}
-      ListEmptyComponent={
-        <View style={readable} className="px-margin">
-          <Text className="text-[15px] leading-[21px] text-muted-foreground">What people get done, and the thanks they get for it, will show here.</Text>
-        </View>
-      }
-      ItemSeparatorComponent={() => (
-        <View style={readable}>
-          <Line inset={20 + 36 + 12} />
-        </View>
-      )}
-      renderItem={({ item }) => {
-        if (item.task) {
-          const t = item.task;
-          const hearts = t.appreciatedBy ?? [];
-          return (
-            <View style={readable} className="min-h-[60px] flex-row items-center gap-item py-stack pl-margin pr-[8px]">
-              <Avatar user={user(t.assigneeId)} />
-              <View className="flex-1">
-                <Text className="text-[17px] leading-[22px] text-foreground">
-                  {name(t.assigneeId)} did “{t.title.toLowerCase()}”
-                </Text>
-                <Text className="text-[13px] leading-[18px] text-label">
-                  {ago(item.at, now)}
-                  {hearts.length ? `, appreciated by ${hearts.map((id) => name(id).replace("You", "you")).join(" and ")}` : ""}
-                </Text>
-              </View>
-              {t.assigneeId === me.id ? (
-                <View className="w-[12px]" />
-              ) : (
-                <Appreciate
-                  on={hearts.includes(me.id)}
-                  label={`Appreciate ${name(t.assigneeId)} for ${t.title}`}
-                  onPress={() => {
-                    tick();
-                    act((x) => toggleAppreciation(x, t.id, me.id));
-                  }}
-                />
-              )}
-            </View>
-          );
-        }
-        const k = item.thanks!;
-        return (
-          <View style={readable} className="flex-row gap-item px-margin py-item">
-            <Avatar user={user(k.fromId)} />
-            <View className="flex-1 gap-inline">
-              <Text className="text-[17px] leading-[22px] text-foreground">
-                {name(k.fromId)} thanked {name(k.toId).replace("You", "you")}
-              </Text>
-              <Text className="text-[15px] leading-[21px] text-foreground">{k.message}</Text>
-              <Text className="text-[13px] leading-[18px] text-label">{ago(k.at, now)}</Text>
-            </View>
-            <View className="pt-[2px]">
-              <Icon name="heart.fill" size={18} color={c.coralInk} />
-            </View>
+    <View className="flex-1 bg-background">
+      <ScrollView contentContainerStyle={{ paddingBottom: bottom }} showsVerticalScrollIndicator={false}>
+        <View>
+          <Image source={housePicture} contentFit="cover" accessible={false} style={{ width: "100%", height: 200 + insets.top }} />
+          {/* A soft shade under the status bar so the arrow reads on any part of the photo. */}
+          <View className="absolute left-0 right-0 top-0 bg-black/20" style={{ height: insets.top + 56 }} />
+          <View className="absolute left-[8px] right-[8px] flex-row items-center justify-between" style={{ top: insets.top + 2 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Back to Today" onPress={() => router.navigate("/")} className="h-[44px] w-[44px] items-center justify-center active:opacity-60">
+              <Icon name="arrow.left" size={24} color="#ffffff" />
+            </Pressable>
+            <Menu label="More" color="#ffffff" actions={[{ label: "Your households", onPress: () => router.push("/households") }, { label: "Say thanks", onPress: () => router.push({ pathname: "/add", params: { kind: "thanks" } }) }]} />
           </View>
-        );
-      }}
-    />
+        </View>
+        <View style={readable}>
+          <View className="gap-inline px-margin pb-inset pt-margin">
+            <Text accessibilityRole="header" className="font-display-heavy text-[28px] leading-[34px] text-foreground">
+              {household.name}
+            </Text>
+            <Text className="text-[15px] leading-[21px] text-muted-foreground">
+              {members.length} {members.length === 1 ? "member" : "members"} · {admins} {admins === 1 ? "admin" : "admins"}
+            </Text>
+          </View>
+          <Row icon="person.2" label="Members" onPress={() => router.push("/members")} />
+          <Line />
+          <Row icon="calendar" label="Availability" sub={parts.length ? `Today: ${parts.join(" · ")}` : "Nobody has said yet"} onPress={() => router.push("/availability")} />
+          <Line />
+          <Row icon="clock" label="Recent activity" onPress={() => router.push("/activity")} />
+          <Line />
+          <Row icon="heart" label="Appreciation" onPress={() => router.push("/appreciation")} />
+          <Line />
+          <Row icon="gearshape" label={admin ? "Household settings" : "Household details"} onPress={() => router.push("/admin")} />
+        </View>
+      </ScrollView>
+    </View>
   );
 }

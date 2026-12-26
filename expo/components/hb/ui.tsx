@@ -16,6 +16,7 @@ import { stamp } from "@/lib/homebase/format";
 import { portraitOf } from "@/lib/homebase/pictures";
 import { act } from "@/lib/homebase/store";
 import type { State, User } from "@/lib/homebase/types";
+import { readable } from "@/lib/layout";
 import { useReduceMotion } from "@/lib/motion";
 import { symbolProps } from "@/lib/symbols";
 import { useToastClearance } from "@/lib/toast-clearance";
@@ -515,6 +516,18 @@ export function Fab({ label, onPress }: { label: string; onPress: () => void }) 
     >
       <Icon name="plus" size={28} color={c.primaryForeground} />
     </Pressable>
+  );
+}
+
+/** One soft white card in a list, kept inside the readable column with the page's side margins. */
+export function Tile({ children, className }: { children: ReactNode; className?: string }) {
+  const depth = useDepth();
+  return (
+    <View style={readable} className="px-inset">
+      <View className={cn("rounded-card bg-card", className)} style={depth}>
+        {children}
+      </View>
+    </View>
   );
 }
 

@@ -6,7 +6,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
 
 import { openAdd, openTask, useTaskActions } from "@/components/hb/actions";
 import { Text } from "@/components/hb/Text";
-import { Answer, Appreciate, Avatar, Card, Check, Fab, Icon, Line, Menu, NoHouse, ScreenHeader, UnderlineTabs, useChange, useTabBottom } from "@/components/hb/ui";
+import { Answer, Appreciate, Avatar, Card, Check, Fab, Icon, Line, Menu, NoHouse, ScreenHeader, Tile, UnderlineTabs, useChange, useTabBottom } from "@/components/hb/ui";
 import { Button } from "@/components/ui/Button";
 import { tick } from "@/lib/haptics";
 import { dayHeading, dayNumber, firstName, nearDay, repeatLabel, soft, weekdayName } from "@/lib/homebase/format";
@@ -16,7 +16,7 @@ import { act, syncThrough } from "@/lib/homebase/store";
 import type { Task, Template } from "@/lib/homebase/types";
 import { readable } from "@/lib/layout";
 import { useReduceMotion } from "@/lib/motion";
-import { display, useDepth, useThemeColors } from "@/lib/theme";
+import { display, useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 type Tab = "mine" | "household" | "recurring";
@@ -26,7 +26,6 @@ export default function Rota() {
   const { s, me, household, hid, today } = useHouse();
   const bottom = useTabBottom();
   const c = useThemeColors();
-  const depth = useDepth();
   const reduce = useReduceMotion();
   const { change, record } = useChange();
   const taskActions = useTaskActions();
@@ -76,7 +75,7 @@ export default function Rota() {
 
   const strip = (
     <GestureDetector gesture={swipe}>
-      <Animated.View key={monday} entering={reduce ? undefined : FadeIn.duration(200)} className="flex-row px-[12px] pb-inline pt-item" accessibilityRole="tablist" accessibilityLabel="Days of this week. Swipe sideways to change week.">
+      <Animated.View key={monday} entering={reduce ? undefined : FadeIn.duration(200)} style={{ flexDirection: "row", paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 }} accessibilityRole="tablist" accessibilityLabel="Days of this week. Swipe sideways to change week.">
         {week.map((key) => {
           const on = key === selected;
           const has = tasks.some((t) => t.day === key && t.status !== "declined" && inTab(t));
@@ -97,7 +96,7 @@ export default function Rota() {
                 <Text className={cn("text-[13px] leading-[18px]", on ? "font-semibold text-primary-foreground" : key === today ? "font-semibold text-accent" : "text-label")}>{weekdayName(key).slice(0, 3)}</Text>
                 <Text style={{ fontFamily: display.bold, fontSize: 17, lineHeight: 22, color: on ? c.primaryForeground : c.foreground, fontVariant: ["tabular-nums"] }}>{dayNumber(key)}</Text>
               </View>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: left ? c.accent : has ? c.success : "transparent" }} />
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: left ? c.coral : has ? c.success : "transparent" }} />
             </Pressable>
           );
         })}
@@ -164,7 +163,7 @@ export default function Rota() {
     else if (asked && !done) note = asked.toAssigneeId === me.id ? `${first(t.assigneeId)} asks you to take this over. It stays with ${first(t.assigneeId)} until you answer.` : `${isMine ? "You've" : `${first(t.assigneeId)} has`} asked ${first(asked.toAssigneeId).replace("You", "you")} to take it. Still ${isMine ? "yours" : `${first(t.assigneeId)}'s`} until then.`;
 
     return (
-      <View style={[readable, depth]} className="mx-inset rounded-card bg-card">
+      <Tile>
         <View className={cn("min-h-[64px] flex-row items-center pr-[2px]", isMine && st !== "suggested" && st !== "declined" ? "pl-[6px]" : "pl-inset")}>
           {isMine && (st === "open" || st === "done" || st === "notDone") ? (
             <Check
@@ -228,7 +227,7 @@ export default function Rota() {
             ) : null}
           </View>
         ) : null}
-      </View>
+      </Tile>
     );
   };
 
@@ -342,9 +341,7 @@ export default function Rota() {
           item.task ? (
             renderTask(item.task)
           ) : (
-            <View style={[readable, depth]} className="mx-inset rounded-card bg-card">
-              {templateRow(item.template!, true)}
-            </View>
+            <Tile>{templateRow(item.template!, true)}</Tile>
           )
         }
       />

@@ -1,18 +1,24 @@
 import { router } from "expo-router";
-import { FlatList, Pressable, View } from "react-native";
-import { Text } from "@/components/hb/Text";
+import { Pressable, ScrollView, View } from "react-native";
 
-import { Avatar, Icon, Line, NavRow, NoHouse, SectionTitle, Status, useTabBottom } from "@/components/hb/ui";
-import { EmptyState, HeaderActions } from "@/components/native";
+import { openAdd } from "@/components/hb/actions";
+import { Text } from "@/components/hb/Text";
+import { Avatar, Card, Icon, Line, NavRow, NoHouse, ScreenHeader, useTabBottom } from "@/components/hb/ui";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { success } from "@/lib/haptics";
-import { dayMonth, firstName } from "@/lib/homebase/format";
+import { firstName } from "@/lib/homebase/format";
 import { useHouse } from "@/lib/homebase/hooks";
 import { needsSignature, scoped, signAgreement } from "@/lib/homebase/logic";
 import { act } from "@/lib/homebase/store";
 import { readable } from "@/lib/layout";
 import { display, useThemeColors } from "@/lib/theme";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const adopted = (at: number) => {
+  const d = new Date(at);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+};
 
 export default function AgreementScreen() {
   const { s, me, household, hid, members } = useHouse();
@@ -23,143 +29,93 @@ export default function AgreementScreen() {
   if (!household) return <NoHouse />;
 
   const agreement = s.agreements.find((a) => a.householdId === hid);
-  const propose = (id?: string) => router.push({ pathname: "/add", params: id ? { kind: "clause", id } : { kind: "clause" } });
-  const actions = [{ icon: "plus" as const, label: "Propose an addition", onPress: () => propose() }];
-  const user = (id: string) => s.users.find((u) => u.id === id)!;
-  const open = scoped(s.proposals, hid)
-    .filter((p) => p.status === "open")
-    .sort((a, b) => b.createdAt - a.createdAt);
-  const others = members.length - 1;
-
-  const proposals =
-    open.length > 0 ? (
-      <View style={readable}>
-        <SectionTitle className="mt-stack">Proposed</SectionTitle>
-        {open.map((p, i) => {
-          const mine = p.fromId === me.id;
-          const approved = p.votes.filter((v) => v.approve).length;
-          const waitingOnMe = !mine && !p.votes.some((v) => v.userId === me.id);
-          return (
-            <View key={p.id}>
-              {i ? <Line inset={20 + 36 + 12} /> : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Proposal: ${p.title}`}
-                onPress={() => router.push({ pathname: "/proposal/[id]", params: { id: p.id } })}
-                className="flex-row gap-item px-margin py-item active:bg-secondary"
-              >
-                <Avatar user={user(p.fromId)} />
-                <View className="flex-1 gap-inline">
-                  <Text className="font-display-semi text-[17px] leading-[22px] text-foreground">{p.title}</Text>
-                  <Text numberOfLines={2} className="text-[15px] leading-[21px] text-muted-foreground">
-                    {p.body}
-                  </Text>
-                  <Text className="text-[13px] leading-[18px] text-label">
-                    {mine ? "You propose" : `${firstName(user(p.fromId).name)} proposes`} {p.clauseId ? "a change" : "an addition"}. {approved} of {others} approved.
-                  </Text>
-                  {waitingOnMe ? <Status tone="coral">Waiting for your answer</Status> : null}
-                </View>
-                <View className="justify-center">
-                  <Icon name="chevron.right" size={20} />
-                </View>
-              </Pressable>
-            </View>
-          );
-        })}
-      </View>
-    ) : undefined;
-
-  if (!agreement || agreement.clauses.length === 0) {
-    return (
-      <View className="flex-1 bg-background">
-        <HeaderActions actions={actions} />
-        {proposals ? <View className="pb-inset pt-stack">{proposals}</View> : null}
-        <EmptyState
-          systemImage="doc.text"
-          title="No agreement yet"
-          description="Anyone here can propose a point. It joins the agreement once everyone else approves it."
-          action={{ label: "Propose the first point", onPress: () => propose() }}
-        />
-      </View>
-    );
-  }
-
-  const signed = (userId: string) => !needsSignature(agreement, userId);
-  const unsigned = members.filter((m) => !signed(m.user.id));
-  const mine = agreement.signatures.find((x) => x.userId === me.id && x.version === agreement.version);
-
-  const header = (
-    <View>
-      <View style={readable}>
-        <View className="gap-stack px-margin pb-inset pt-stack">
-          <Text accessibilityRole="header" className="font-display-heavy text-[28px] leading-[34px] text-primary">
-            {`The agreement of ${household.number} ${household.name}`}
-          </Text>
-          <Text className="text-[15px] leading-[21px] text-foreground">
-            {`Version ${agreement.version}, agreed ${dayMonth(agreement.updatedAt)}. `}
-            {unsigned.length === 0 ? "Approved by everyone." : `Waiting for ${unsigned.map((m) => (m.user.id === me.id ? "you" : firstName(m.user.name))).join(" and ")}.`}
-          </Text>
-          <Text className="text-[15px] leading-[21px] text-muted-foreground">What the people who live here have agreed between themselves. It is a shared understanding, not a legal contract.</Text>
-        </View>
-        {needsSignature(agreement, me.id) ? (
-          <View className="px-margin pb-stack pt-stack">
-            <Button
-              className="min-h-[52px]"
-              onPress={() => {
-                success();
-                act((x) => signAgreement(x, hid, me.id, Date.now()));
-                toast.show({ message: `You approved version ${agreement.version}` });
-              }}
-            >
-              {`Approve version ${agreement.version}`}
-            </Button>
-          </View>
-        ) : null}
-      </View>
-      {proposals}
-      <View style={readable}>
-        <SectionTitle>What we've agreed</SectionTitle>
-      </View>
-    </View>
-  );
-
-  const footer = (
-    <View style={readable} className="pt-group">
-      {mine ? (
-        <View className="flex-row items-center gap-stack px-margin pb-inset">
-          <Icon name="checkmark.circle.fill" size={20} color={c.success} />
-          <Text className="flex-1 text-[15px] leading-[20px] text-foreground">You approved this version on {dayMonth(mine.at)}</Text>
-        </View>
-      ) : null}
-      <NavRow icon="clock" label="Earlier versions and proposals" onPress={() => router.push("/versions")} />
-    </View>
-  );
+  const propose = () => openAdd("clause");
+  const open = scoped(s.proposals, hid).filter((p) => p.status === "open");
+  const mineToAnswer = open.filter((p) => p.fromId !== me.id && !p.votes.some((v) => v.userId === me.id)).length;
+  const hasText = Boolean(agreement && agreement.clauses.length > 0);
+  const unsigned = agreement ? members.filter((m) => needsSignature(agreement, m.user.id)) : [];
+  const pendingNames = unsigned.map((m) => (m.user.id === me.id ? "you" : firstName(m.user.name)));
 
   return (
-    <>
-      <HeaderActions actions={actions} />
-      <FlatList
-        style={{ flex: 1, backgroundColor: c.background }}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: bottom }}
-        data={agreement.clauses}
-        keyExtractor={(cl) => cl.id}
-        ListHeaderComponent={header}
-        ListFooterComponent={footer}
-        ItemSeparatorComponent={() => <View className="h-[20px]" />}
-        renderItem={({ item, index }) => (
-          <View style={readable} className="flex-row gap-stack pl-margin pr-[8px]">
-            <Text style={{ fontFamily: display.semibold, fontSize: 17, lineHeight: 24, width: 28, color: c.mutedForeground, fontVariant: ["tabular-nums"] }}>{index + 1}</Text>
-            <View className="flex-1 gap-inline">
-              <Text className="font-display-semi text-[17px] leading-[24px] text-foreground">{item.title}</Text>
-              <Text className="text-[17px] leading-[25px] text-foreground">{item.body}</Text>
+    <View className="flex-1 bg-background">
+      <ScreenHeader title="Household Agreement" actions={[{ label: "Earlier versions", onPress: () => router.push("/versions") }, { label: "Propose a change", onPress: propose }]} />
+      <ScrollView contentContainerStyle={[readable, { paddingBottom: bottom }]} showsVerticalScrollIndicator={false}>
+        {hasText && agreement ? (
+          <>
+            <Card>
+              <View className="flex-row items-center gap-item p-inset">
+                <Icon name="doc.text" size={26} color={c.foreground} />
+                <View className="flex-1">
+                  <Text className="text-[17px] font-bold leading-[22px] text-foreground">Version {agreement.version}.0</Text>
+                  <Text className="text-[13px] leading-[18px] text-label">Adopted {adopted(agreement.updatedAt)}</Text>
+                </View>
+                <View className="rounded-full bg-success/[0.16] px-[12px] py-[4px]">
+                  <Text className="text-[13px] font-bold leading-[18px] text-success">Active</Text>
+                </View>
+              </View>
+            </Card>
+
+            <View className="gap-stack px-margin pt-inset">
+              <View className="flex-row gap-stack" accessible accessibilityLabel={`Members: ${members.map((m) => m.user.name).join(", ")}`}>
+                {members.map((m) => (
+                  <View key={m.user.id} style={{ opacity: unsigned.includes(m) ? 0.4 : 1 }}>
+                    <Avatar user={m.user} size={34} />
+                  </View>
+                ))}
+              </View>
+              <Text className="text-[15px] leading-[21px] text-foreground">{unsigned.length === 0 ? "Approved by all members" : `Waiting for ${pendingNames.join(" and ")} to approve`}</Text>
+              {needsSignature(agreement, me.id) ? (
+                <Button
+                  className="self-start"
+                  onPress={() => {
+                    success();
+                    act((x) => signAgreement(x, hid, me.id, Date.now()));
+                    toast.show({ message: `You approved version ${agreement.version}.0` });
+                  }}
+                >
+                  Approve
+                </Button>
+              ) : null}
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Propose a change to ${item.title}`} onPress={() => propose(item.id)} className="h-[44px] w-[44px] items-center justify-center active:opacity-60">
-              <Icon name="pencil" size={20} />
-            </Pressable>
+
+            <Text className="px-margin pb-inset pt-inset text-[15px] leading-[21px] text-muted-foreground">A shared understanding for our home, not a legal contract.</Text>
+
+            <Card>
+              {agreement.clauses.map((cl, i) => (
+                <View key={cl.id}>
+                  {i ? <Line inset={16} /> : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${i + 1}. ${cl.title}. Read it or propose a change`}
+                    onPress={() => router.push({ pathname: "/clause/[id]", params: { id: cl.id } })}
+                    className="min-h-[56px] flex-row items-center gap-item px-inset active:bg-secondary"
+                  >
+                    <Text style={{ fontFamily: display.bold, fontSize: 17, lineHeight: 22, width: 24, color: c.foreground, fontVariant: ["tabular-nums"] }}>{i + 1}.</Text>
+                    <Text className="flex-1 text-[17px] font-semibold leading-[22px] text-foreground">{cl.title}</Text>
+                    <Icon name="chevron.right" size={20} />
+                  </Pressable>
+                </View>
+              ))}
+            </Card>
+          </>
+        ) : (
+          <View className="gap-stack px-margin pb-inset">
+            <Text className="font-display text-[22px] leading-[28px] text-foreground">No agreement yet</Text>
+            <Text className="text-[15px] leading-[21px] text-muted-foreground">Anyone here can propose a point. It joins the agreement once everyone else approves it.</Text>
           </View>
         )}
-      />
-    </>
+
+        <Pressable accessibilityRole="button" onPress={propose} className="mx-inset mt-inset min-h-[52px] flex-row items-center gap-item rounded-card bg-accent/[0.10] px-inset active:bg-accent/20 dark:bg-accent/[0.16]">
+          <Icon name="pencil" size={20} color={c.primary} />
+          <Text className="text-[17px] font-semibold leading-[22px] text-primary">{hasText ? "Propose a change" : "Propose the first point"}</Text>
+        </Pressable>
+
+        {open.length > 0 ? (
+          <Card className="mt-item">
+            <NavRow icon="bubble.left" label="Proposals" sub={mineToAnswer ? (mineToAnswer === 1 ? "One is waiting for your answer" : `${mineToAnswer} are waiting for your answer`) : "Waiting for everyone to answer"} detail={String(open.length)} onPress={() => router.push("/proposals")} />
+          </Card>
+        ) : null}
+      </ScrollView>
+    </View>
   );
 }
