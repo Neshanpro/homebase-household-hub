@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { FlatList, Pressable, Text, View } from "react-native";
 
-import { Avatar, Icon, Lede, NavRow, NoHouse, Panel, SectionTitle, Status, useTabBottom } from "@/components/hb/ui";
+import { Avatar, Eyebrow, Icon, NavRow, NoHouse, Panel, SectionTitle, Status, useTabBottom } from "@/components/hb/ui";
 import { EmptyState, HeaderActions } from "@/components/native";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -85,9 +85,14 @@ export default function AgreementScreen() {
   const header = (
     <View>
       <View style={readable}>
-        <Lede detail="What the people who live here have agreed between themselves. It is a shared understanding, not a legal contract.">
-          {`Version ${agreement.version}, agreed ${dayMonth(agreement.updatedAt)}`}
-        </Lede>
+        <View className="gap-stack px-margin pb-inset pt-stack">
+          <Eyebrow>{`Version ${agreement.version}, agreed ${dayMonth(agreement.updatedAt)}`}</Eyebrow>
+          <Text accessibilityRole="header" className="font-display-heavy text-[28px] leading-[34px] text-primary">
+            {`The agreement of ${household.number} ${household.name}`}
+          </Text>
+          <Text className="text-[15px] leading-[21px] text-muted-foreground">What the people who live here have agreed between themselves. It is a shared understanding, not a legal contract.</Text>
+          <View className="mt-stack h-[2px] w-[48px] bg-primary" />
+        </View>
         <View className="flex-row items-center gap-item px-margin pb-stack">
           <View className="flex-row">
             {members.map(({ user: u }, i) => (

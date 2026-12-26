@@ -23,6 +23,18 @@ export function nearDay(key: string, today: string): string {
   return `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
 }
 
+/** "Sat 27 Dec": a day on its own, for records that must read the same whenever they are opened. */
+export function shortDay(key: string): string {
+  const d = keyToDate(key);
+  return `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
+}
+
+/** "27 Dec, 14:05": the moment something was recorded. */
+export function stamp(at: number): string {
+  const d = new Date(at);
+  return `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 export function ago(at: number, now: number): string {
   const mins = Math.max(0, Math.round((now - at) / 60_000));
   if (mins < 2) return "Just now";

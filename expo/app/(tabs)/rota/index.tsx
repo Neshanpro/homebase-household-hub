@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 
-import { Answer, Appreciate, Avatar, Check, Icon, Lede, Line, NoHouse, Status, type Tone, useTabBottom } from "@/components/hb/ui";
+import { Answer, Appreciate, Avatar, Check, Icon, Lede, Line, NoHouse, Status, useTabBottom } from "@/components/hb/ui";
 import { HeaderActions, MenuButton, SegmentedControl } from "@/components/native";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -10,6 +10,7 @@ import { tick } from "@/lib/haptics";
 import { dayNumber, firstName, longDate, nearDay, repeatLabel, soft, weekdayLetter, weekdayName } from "@/lib/homebase/format";
 import { useHouse } from "@/lib/homebase/hooks";
 import * as L from "@/lib/homebase/logic";
+import { PROMISE_STATE } from "@/lib/homebase/offerText";
 import { act } from "@/lib/homebase/store";
 import type { Commitment, State, Task, Template } from "@/lib/homebase/types";
 import { readable } from "@/lib/layout";
@@ -19,15 +20,7 @@ import { cn } from "@/lib/utils";
 type View_ = "week" | "repeating" | "promises";
 type Row = { key: string; task?: Task; template?: Template; promise?: Commitment };
 
-const PROMISE: Record<L.CommitmentState, { label: string; tone: Tone }> = {
-  open: { label: "Open", tone: "neutral" },
-  kept: { label: "Kept", tone: "success" },
-  overdue: { label: "Overdue", tone: "warning" },
-  renegotiation: { label: "New day requested", tone: "accent" },
-  renegotiated: { label: "Renegotiated", tone: "neutral" },
-  missed: { label: "Missed", tone: "neutral" },
-  disputed: { label: "Disputed", tone: "warning" },
-};
+const PROMISE = PROMISE_STATE;
 
 export default function Rota() {
   const { s, me, household, hid, today } = useHouse();
@@ -112,12 +105,14 @@ export default function Rota() {
               const on = key === selected;
               const isToday = key === today;
               const has = tasks.some((t) => t.day === key && t.assigneeId === me.id && t.status === "agreed" && !t.doneAt);
+              // Something is scheduled for the house that day, whoever it is with.
+              const any = tasks.some((t) => t.day === key && t.status === "agreed");
               return (
                 <Pressable
                   key={key}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
-                  accessibilityLabel={`${weekdayName(key)} ${dayNumber(key)}${has ? ", something of yours is due" : ""}`}
+                  accessibilityLabel={`${weekdayName(key)} ${dayNumber(key)}${has ? ", something of yours is due" : any ? ", something is scheduled" : ""}`}
                   onPress={() => {
                     tick();
                     setDay(key);
@@ -125,10 +120,10 @@ export default function Rota() {
                   className="min-h-[64px] flex-1 items-center justify-center gap-inline active:opacity-70"
                 >
                   <Text className={cn("text-[13px] leading-[18px]", isToday ? "font-semibold text-accent" : "text-label")}>{weekdayLetter(key)}</Text>
-                  <View className={cn("h-[36px] w-[36px] items-center justify-center rounded-control", on && "bg-primary")}>
+                  <View className={cn("h-[36px] w-[36px] items-center justify-center rounded-control", on ? "bg-primary" : isToday && "border-hairline border-accent")}>
                     <Text style={{ fontFamily: display.bold, fontSize: 17, color: on ? c.primaryForeground : c.foreground, fontVariant: ["tabular-nums"] }}>{dayNumber(key)}</Text>
                   </View>
-                  <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: has ? c.accent : "transparent" }} />
+                  <View style={{ width: has ? 14 : 5, height: 5, borderRadius: 3, backgroundColor: has ? c.accent : any ? c.mutedForeground : "transparent" }} />
                 </Pressable>
               );
             })}
@@ -136,6 +131,18 @@ export default function Rota() {
           <Pressable accessibilityRole="button" accessibilityLabel="Later week" onPress={() => setDay(L.shiftDay(selected, 7))} className="h-[64px] w-[36px] items-center justify-center active:opacity-60">
             <Icon name="chevron.right" size={20} />
           </Pressable>
+        </View>
+      ) : null}
+      {view === "week" ? (
+        <View className="flex-row items-center gap-inset px-margin pb-stack">
+          <View className="flex-row items-center gap-[6px]">
+            <View style={{ width: 14, height: 5, borderRadius: 3, backgroundColor: c.accent }} />
+            <Text className="text-[13px] leading-[18px] text-label">Yours to do</Text>
+          </View>
+          <View className="flex-row items-center gap-[6px]">
+            <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: c.mutedForeground }} />
+            <Text className="text-[13px] leading-[18px] text-label">Something scheduled</Text>
+          </View>
         </View>
       ) : null}
       <Lede detail={lede.detail}>{lede.title}</Lede>
@@ -167,7 +174,8 @@ export default function Rota() {
     // The last change that took effect, so a moved or handed-over task says where it came from.
     const last = L.taskTrail(s, t.id).filter((c) => c.decision === "accepted").pop();
     const came = last ? (last.kind === "move" ? `Moved from ${soft(nearDay(last.fromDay, today))}` : `Taken over from ${first(last.fromAssigneeId).replace("You", "you")}`) : undefined;
-    let note: string | undefined = [rhythm, came].filter(Boolean).join(" · ") || undefined;
+    const plain = [isMine ? "Yours" : first(t.assigneeId), rhythm ?? "One-off", came].filter(Boolean).join(" · ");
+    let note: string | undefined = plain;
     if (st === "suggested") note = isMine ? `${first(t.proposedBy)} suggests this for you` : `${first(t.proposedBy)} suggested it. Waiting for ${first(t.assigneeId).toLowerCase() === "you" ? "you" : first(t.assigneeId)}.`;
     else if (st === "declined") note = `${first(t.assigneeId)} can't take this one`;
     else if (asked && !done) note = asked.toAssigneeId === me.id ? `${first(t.assigneeId)} asks you to take this over. It stays with ${first(t.assigneeId)} until you answer.` : `${isMine ? "You've" : `${first(t.assigneeId)} has`} asked ${first(asked.toAssigneeId).replace("You", "you")} to take it. Still ${isMine ? "yours" : `${first(t.assigneeId)}'s`} until then.`;
@@ -189,13 +197,20 @@ export default function Rota() {
           </View>
         )}
         <View className="flex-1 gap-inline">
-          <Text className={cn("text-[17px] leading-[22px]", done || st === "declined" ? "text-muted-foreground" : "text-foreground")}>{t.title}</Text>
-          {note ? (
-            <View className="flex-row items-center gap-inline">
-              {note === rhythm ? <Icon name="repeat" size={14} /> : null}
-              <Text className="flex-1 text-[13px] leading-[18px] text-label">{note}</Text>
-            </View>
-          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${t.title}. Open its history`}
+            onPress={() => router.push({ pathname: "/task/[id]", params: { id: t.id } })}
+            className="min-h-[44px] justify-center gap-inline active:opacity-60"
+          >
+            <Text className={cn("text-[17px] leading-[22px]", done || st === "declined" ? "text-muted-foreground" : "text-foreground")}>{t.title}</Text>
+            {note ? (
+              <View className="flex-row items-center gap-inline">
+                {note === plain && rhythm ? <Icon name="repeat" size={14} /> : null}
+                <Text className="flex-1 text-[13px] leading-[18px] text-label">{note}</Text>
+              </View>
+            ) : null}
+          </Pressable>
           {st === "suggested" && isMine ? (
             <View className="pt-stack">
               <Answer
@@ -255,6 +270,7 @@ export default function Rota() {
             <MenuButton
               label="Change"
               actions={[
+                { label: "See its history", onPress: () => router.push({ pathname: "/task/[id]", params: { id: t.id } }) },
                 { label: "Move to another day", onPress: () => add("move", { id: t.id }) },
                 asked
                   ? { label: "Stop asking", onPress: () => change("It stays yours", (x) => L.cancelHandover(x, t.id, me.id, Date.now())) }
@@ -345,9 +361,18 @@ export default function Rota() {
           </View>
         )}
         <View className="flex-1 gap-inline">
-          <Text className={cn("text-[17px] leading-[22px]", closed ? "text-muted-foreground" : "text-foreground")}>{p.text}</Text>
-          <Text className="text-[13px] leading-[18px] text-label">{detail}</Text>
-          {st === "open" ? null : <Status tone={PROMISE[st].tone}>{PROMISE[st].label}</Status>}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${p.text}. Open its history`}
+            onPress={() => router.push({ pathname: "/promise/[id]", params: { id: p.id } })}
+            className="min-h-[44px] justify-center gap-inline active:opacity-60"
+          >
+            <Text className={cn("text-[17px] leading-[22px]", closed ? "text-muted-foreground" : "text-foreground")}>{p.text}</Text>
+            <Text className="text-[13px] leading-[18px] text-label">
+              {isMine ? "Yours" : first(p.userId)} · {detail}
+            </Text>
+            {st === "open" ? null : <Status tone={PROMISE[st].tone}>{PROMISE[st].label}</Status>}
+          </Pressable>
           {st === "renegotiation" && !isMine ? (
             <View className="pt-stack">
               <Answer

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { symbolProps } from "@/lib/symbols";
 import { display, palette, radius, space, useDepth, useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import { stamp } from "@/lib/homebase/format";
 import type { User } from "@/lib/homebase/types";
 
 export function Icon({ name, size = 22, color }: { name: string; size?: number; color?: string }) {
@@ -65,6 +66,24 @@ export function Lede({ children, detail }: { children: string; detail?: string }
         {children}
       </Text>
       {detail ? <Text className="text-[15px] leading-[21px] text-muted-foreground">{detail}</Text> : null}
+    </View>
+  );
+}
+
+/** A small label above a heading: what kind of thing this is. */
+export function Eyebrow({ children, className }: { children: string; className?: string }) {
+  return <Text className={cn("text-[12px] font-semibold uppercase leading-[16px] tracking-[1.4px] text-label", className)}>{children}</Text>;
+}
+
+/** One line of a record: a label and what it is. */
+export function Fact({ label, children, detail }: { label: string; children: string; detail?: string }) {
+  return (
+    <View className="min-h-[48px] flex-row gap-item px-margin py-item">
+      <Text className="w-[96px] text-[15px] leading-[22px] text-muted-foreground">{label}</Text>
+      <View className="flex-1">
+        <Text className="text-[17px] leading-[22px] text-foreground">{children}</Text>
+        {detail ? <Text className="text-[13px] leading-[18px] text-label">{detail}</Text> : null}
+      </View>
     </View>
   );
 }
@@ -223,6 +242,56 @@ export function NoHouse() {
         description="Your account is still here. Join a home with its code, or start a new one."
         action={{ label: "Find a household", onPress: () => router.push("/households") }}
       />
+    </View>
+  );
+}
+
+/** A record of what happened, oldest first, on a rail: what, any detail, and when. Nothing in it can be edited. */
+export function Timeline({ entries }: { entries: { key: string; at?: number; title: string; detail?: string; tone?: Tone }[] }) {
+  const c = useThemeColors();
+  const colors = { neutral: c.mutedForeground, accent: c.accent, success: c.success, warning: c.warning, coral: c.coralInk };
+  return (
+    <View className="px-margin">
+      {entries.map((e, i) => (
+        <View key={e.key} className="flex-row gap-item">
+          <View style={{ width: 12, alignItems: "center" }}>
+            <View className="bg-foreground/[0.16]" style={{ width: 1, height: 7, opacity: i ? 1 : 0 }} />
+            <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: colors[e.tone ?? "neutral"] }} />
+            {i < entries.length - 1 ? <View className="bg-foreground/[0.16]" style={{ width: 1, flex: 1 }} /> : null}
+          </View>
+          <View className="flex-1 pb-inset">
+            <Text className="text-[15px] leading-[21px] text-foreground">{e.title}</Text>
+            {e.detail ? <Text className="text-[13px] leading-[18px] text-label">{e.detail}</Text> : null}
+            {e.at ? <Text className="text-[13px] leading-[18px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>{stamp(e.at)}</Text> : null}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** The stages something passes through, in order: finished ones ticked, the next one marked. */
+export function Steps({ steps }: { steps: { label: string; detail?: string; done: boolean }[] }) {
+  const c = useThemeColors();
+  const next = steps.findIndex((x) => !x.done);
+  return (
+    <View className="flex-row px-margin">
+      {steps.map((x, i) => (
+        <View key={x.label} className="flex-1 gap-stack" accessible accessibilityLabel={`${x.label}: ${x.done ? (x.detail ?? "done") : i === next ? "next" : "not yet"}`}>
+          <View className="flex-row items-center">
+            <View
+              style={{ width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: x.done ? c.primary : "transparent", borderWidth: x.done ? 0 : i === next ? 2 : 1.5, borderColor: i === next ? c.accent : c.border }}
+            >
+              {x.done ? <Icon name="checkmark" size={13} color={c.primaryForeground} /> : i === next ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent }} /> : null}
+            </View>
+            {i < steps.length - 1 ? <View className={cn("mx-[4px] h-[2px] flex-1", steps[i + 1].done ? "bg-primary" : "bg-foreground/[0.14]")} /> : null}
+          </View>
+          <View className="pr-stack">
+            <Text className={cn("text-[13px] leading-[18px]", x.done || i === next ? "font-semibold text-foreground" : "text-label")}>{x.label}</Text>
+            {x.detail ? <Text className="text-[13px] leading-[18px] text-label">{x.detail}</Text> : null}
+          </View>
+        </View>
+      ))}
     </View>
   );
 }

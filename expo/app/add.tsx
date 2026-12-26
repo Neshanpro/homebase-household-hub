@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { tick } from "@/lib/haptics";
-import { availabilityLabel, firstName, houseLabel, weekdayName, weekdayShort } from "@/lib/homebase/format";
+import { availabilityLabel, firstName, houseLabel, repeatLabel, shortDay, weekdayName, weekdayShort } from "@/lib/homebase/format";
 import { useHouse } from "@/lib/homebase/hooks";
 import * as L from "@/lib/homebase/logic";
 import { FENWICK } from "@/lib/homebase/seed";
@@ -65,6 +65,7 @@ export default function Add() {
   const [rhythm, setRhythm] = useState<Rhythm>("once");
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const [every, setEvery] = useState(2);
+  const [unit, setUnit] = useState<"day" | "week">("week");
   const [level, setLevel] = useState<Level>(membership?.availability ?? "unset");
   const [temporary, setTemporary] = useState(Boolean(membership?.adjustment && membership.adjustment.until >= today));
   const [tempLevel, setTempLevel] = useState<Availability>(membership?.adjustment?.level ?? "limited");
@@ -84,6 +85,15 @@ export default function Add() {
   const forMe = who === me.id;
   const day = L.dayKey(date);
 
+  // The pattern the form describes, built in one place so the label, the dates shown and what is saved cannot differ.
+  const repeat: Repeat | undefined =
+    rhythm === "once" ? undefined : rhythm === "daily" ? { kind: "daily" } : rhythm === "weekly" ? { kind: "weekly" } : rhythm === "weekdays" ? { kind: "weekdays", weekdays } : { kind: "interval", every, unit };
+  const startDay = rhythm === "weekdays" ? today : day;
+  const upcoming: string[] = [];
+  if (repeat && L.validRepeat(repeat)) {
+    for (let d = startDay, i = 0; upcoming.length < 3 && i < 400; d = L.shiftDay(d, 1), i++) if (L.occursOn({ repeat, startDay }, d)) upcoming.push(d);
+  }
+
   const done = (message: string, change: (x: State) => State, failed: string) => {
     const { changed } = act(change);
     if (!changed) {
@@ -101,15 +111,14 @@ export default function Add() {
     switch (kind) {
       case "duty": {
         if (!text.trim()) return setError("Give it a name first.");
-        if (rhythm === "once") {
+        if (!repeat) {
           return done(forMe ? "Added to your responsibilities" : `Suggested to ${whoName}`, (x) => L.addTask(x, me.id, { householdId: hid, title: text, assigneeId: who, day }), "That couldn't be added.");
         }
         if (rhythm === "weekdays" && weekdays.length === 0) return setError("Choose at least one day of the week.");
-        const repeat: Repeat =
-          rhythm === "daily" ? { kind: "daily" } : rhythm === "weekly" ? { kind: "weekly" } : rhythm === "weekdays" ? { kind: "weekdays", weekdays } : { kind: "interval", every, unit: "week" };
+        if (!L.validRepeat(repeat)) return setError("Choose a whole number of at least 1 for how often it repeats.");
         return done(
           forMe ? "Added. It repeats from here on." : `Proposed to ${whoName}`,
-          (x) => L.addTemplate(x, me.id, { householdId: hid, title: text, assigneeId: who, repeat, startDay: rhythm === "weekdays" ? today : day }, now),
+          (x) => L.addTemplate(x, me.id, { householdId: hid, title: text, assigneeId: who, repeat, startDay }, now),
           "That couldn't be added.",
         );
       }
@@ -276,7 +285,7 @@ export default function Add() {
                 { label: "Every day", value: "daily" },
                 { label: "Every week", value: "weekly" },
                 { label: "Chosen days", value: "weekdays" },
-                { label: "Every few weeks", value: "interval" },
+                { label: "Every few days or weeks", value: "interval" },
               ]}
             />
             {rhythm === "weekdays" ? (
@@ -304,8 +313,21 @@ export default function Add() {
               </View>
             ) : null}
             {rhythm === "interval" ? (
-              <View className="mt-item">
-                <Stepper label="Every" value={every} min={2} max={12} onChange={setEvery} format={(v) => `${v} weeks`} />
+              <View className="mt-item gap-item">
+                <Choice<"day" | "week">
+                  label="Counted in"
+                  value={unit}
+                  onChange={(v) => {
+                    tick();
+                    setUnit(v);
+                    setEvery(Math.min(every, v === "week" ? 12 : 30));
+                  }}
+                  options={[
+                    { label: "Days", value: "day" },
+                    { label: "Weeks", value: "week" },
+                  ]}
+                />
+                <Stepper label="Every" value={every} min={2} max={unit === "week" ? 12 : 30} onChange={setEvery} format={(v) => `${v} ${unit}s`} />
               </View>
             ) : null}
             {rhythm !== "weekdays" ? (
@@ -313,7 +335,8 @@ export default function Add() {
                 <DateField label={rhythm === "once" ? "Day" : "Starting"} value={date} onChange={setDate} />
               </View>
             ) : null}
-            {rhythm === "weekly" || rhythm === "interval" ? <Hint>{`It falls on ${weekdayName(day)}s.`}</Hint> : null}
+            {rhythm === "weekly" ? <Hint>{`It falls on ${weekdayName(day)}s.`}</Hint> : null}
+            {repeat && upcoming.length ? <Hint>{`${repeatLabel(repeat, startDay)}. First on ${upcoming.map(shortDay).join(", then ")}.`}</Hint> : null}
             {forMe ? null : (
               <Hint>
                 {rhythm === "once"

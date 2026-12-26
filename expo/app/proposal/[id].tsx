@@ -55,8 +55,8 @@ export default function ProposalScreen() {
   const answer = (approve: boolean) => {
     if (approve) success();
     else tick();
-    const { undo } = act((x) => voteProposal(x, p.id, me.id, approve, Date.now()));
-    toast.show({ message: approve ? "You approved it" : "You didn't approve it. The proposal is closed.", action: { label: "Undo", onPress: undo } });
+    // A vote is an answer given to the house: once submitted it stands, so the toast offers no Undo.
+    if (act((x) => voteProposal(x, p.id, me.id, approve, Date.now())).changed) toast.show({ message: approve ? "You approved it. Your answer is recorded." : "You didn't approve it. The proposal is closed." });
   };
 
   return (
@@ -117,7 +117,7 @@ export default function ProposalScreen() {
             <Text className="text-[15px] leading-[21px] text-muted-foreground">You've answered. It becomes a new version when everyone else has approved.</Text>
           ) : (
             <>
-              <Text className="text-[15px] leading-[21px] text-foreground">If everyone approves, this becomes part of a new version of the agreement and the current version is kept in the history.</Text>
+              <Text className="text-[15px] leading-[21px] text-foreground">If everyone approves, this becomes part of a new version of the agreement and the current version is kept in the history. Your answer is final once given.</Text>
               <Button className="min-h-[52px]" onPress={() => answer(true)}>
                 Approve
               </Button>

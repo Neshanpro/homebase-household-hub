@@ -121,6 +121,8 @@ export default function RootLayout() {
                     <Stack.Screen name="member/[id]" options={{ headerShown: true, title: "" }} />
                     <Stack.Screen name="admin" options={{ headerShown: true, title: "Household settings" }} />
                     <Stack.Screen name="offer/[id]" options={{ headerShown: true, title: "Offer" }} />
+                    <Stack.Screen name="task/[id]" options={{ headerShown: true, title: "Responsibility" }} />
+                    <Stack.Screen name="promise/[id]" options={{ headerShown: true, title: "Promise" }} />
                     <Stack.Screen name="proposal/[id]" options={{ headerShown: true, title: "Proposal" }} />
                     <Stack.Screen name="versions" options={{ headerShown: true, title: "Agreement history" }} />
                     <Stack.Screen name="households" options={{ headerShown: true, title: "Your households" }} />

@@ -3,26 +3,20 @@ import type { ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Answer, Avatar, Line, Panel, SectionTitle, Status } from "@/components/hb/ui";
+import { Answer, Avatar, Eyebrow, Line, Panel, SectionTitle, Status, Steps, Timeline } from "@/components/hb/ui";
 import { EmptyState } from "@/components/native";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { success, tick } from "@/lib/haptics";
 import { dayMonth, firstName, nearDay, soft } from "@/lib/homebase/format";
+import { offerHistory, OUTCOME } from "@/lib/homebase/history";
 import { useHouse } from "@/lib/homebase/hooks";
 import * as L from "@/lib/homebase/logic";
 import { OFFER_STATE } from "@/lib/homebase/offerText";
 import { act } from "@/lib/homebase/store";
-import type { OfferOutcome, State, User } from "@/lib/homebase/types";
+import type { State, User } from "@/lib/homebase/types";
 import { readable } from "@/lib/layout";
 import { useThemeColors } from "@/lib/theme";
-
-const OUTCOME: Record<OfferOutcome, string> = {
-  received: "the reward was received",
-  giveAgain: "the reward is given again",
-  termsStand: "the agreed terms stand",
-  calledOff: "the agreement is called off",
-};
 
 function Term({ label, children, was }: { label: string; children: string; was?: string }) {
   return (
@@ -100,25 +94,7 @@ export default function OfferScreen() {
   const terms = () => router.push({ pathname: "/add", params: { kind: "terms", id: o.id } });
 
   // The whole record, oldest first: every request, every answer, and who gave it.
-  const facts: [string, number | undefined][] = [
-    ["Offered", o.createdAt],
-    ["Accepted", o.takenAt],
-    ["Task done", o.doneAt],
-    ["Reward given", o.deliveredAt],
-    ["Marked as not received", o.receiptRefusedAt],
-    ["Reward received", o.receivedAt],
-  ];
-  for (const n of o.negotiations) {
-    facts.push([`${cap(name(n.byId))} asked to ${n.release ? "call it off" : "change the terms"}`, n.at]);
-    if (n.decision === "accepted") facts.push([n.release ? `Called off, agreed by ${name(n.responderId)}` : "Terms changed by agreement", n.decidedAt]);
-    if (n.decision === "declined") facts.push([`${cap(name(n.responderId))} didn't agree to the change`, n.decidedAt]);
-    if (n.decision === "withdrawn") facts.push([`${cap(name(n.responderId))} took the request back`, n.decidedAt]);
-  }
-  for (const d of o.disputes) {
-    for (const x of d.responses) facts.push([`${cap(name(x.userId))} suggested: ${OUTCOME[x.outcome]}`, x.at]);
-    if (d.outcome) facts.push([`Settled by both: ${OUTCOME[d.outcome]}`, d.resolvedAt]);
-  }
-  const shown = facts.filter((f): f is [string, number] => Boolean(f[1])).sort((a, b) => a[1] - b[1]);
+  const shown = offerHistory(o, (uid) => cap(name(uid)));
   const first = o.acceptedTerms;
   const changed = first && (first.title !== o.title || first.description !== o.description || first.reward !== o.reward || first.deadline !== o.deadline);
 
@@ -201,7 +177,37 @@ export default function OfferScreen() {
           {o.title}
         </Text>
         {o.description ? <Text className="text-[17px] leading-[24px] text-foreground">{o.description}</Text> : null}
+        <View className="flex-row items-center gap-stack">
+          <View className="flex-row">
+            <Avatar user={from} size={28} />
+            {taker ? (
+              <View style={{ marginLeft: -8, borderRadius: 16, borderWidth: 2, borderColor: c.background }}>
+                <Avatar user={taker} size={24} />
+              </View>
+            ) : null}
+          </View>
+          <Text className="flex-1 text-[15px] leading-[20px] text-muted-foreground">
+            {taker ? `An agreement between ${name(from.id)} and ${name(taker.id)}` : `${cap(name(from.id))} ${iOffered ? "are" : "is"} asking. Nobody has accepted yet.`}
+          </Text>
+        </View>
       </View>
+
+      {taker ? (
+        <View className="pt-group">
+          <Steps
+            steps={[
+              { label: "Accepted", detail: o.takenAt ? dayMonth(o.takenAt) : undefined, done: true },
+              { label: "Task done", detail: o.doneAt ? dayMonth(o.doneAt) : undefined, done: Boolean(o.doneAt) },
+              ...(o.reward
+                ? [
+                    { label: "Reward given", detail: o.deliveredAt ? dayMonth(o.deliveredAt) : undefined, done: Boolean(o.deliveredAt) },
+                    { label: "Received", detail: o.receivedAt ? dayMonth(o.receivedAt) : undefined, done: Boolean(o.receivedAt) },
+                  ]
+                : []),
+            ]}
+          />
+        </View>
+      ) : null}
 
       {r && st === "renegotiating" ? (
         <View className="px-margin pt-group">
@@ -308,20 +314,9 @@ export default function OfferScreen() {
 
       {actions ? <View className="gap-item px-margin pt-group">{actions}</View> : null}
 
-      {shown.length > 1 ? (
-        <>
-          <SectionTitle>So far</SectionTitle>
-          {shown.map(([label, at], i) => (
-            <View key={`${label}-${at}`}>
-              {i ? <Line /> : null}
-              <View className="min-h-[44px] flex-row items-center px-margin">
-                <Text className="flex-1 text-[15px] leading-[20px] text-foreground">{label}</Text>
-                <Text className="text-[15px] leading-[20px] text-muted-foreground">{dayMonth(at)}</Text>
-              </View>
-            </View>
-          ))}
-        </>
-      ) : null}
+      <SectionTitle>So far</SectionTitle>
+      <Eyebrow className="px-margin pb-item">Oldest first. Nothing here can be edited.</Eyebrow>
+      <Timeline entries={shown} />
     </ScrollView>
   );
 }

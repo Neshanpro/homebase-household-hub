@@ -102,7 +102,14 @@ export default function Offers() {
             <View style={readable} className="px-margin">
               <Panel label={`${o.title}. ${OFFER_STATE[st].label}`} onPress={() => router.push({ pathname: "/offer/[id]", params: { id: o.id } })} className="gap-item">
                 <View className="flex-row items-center gap-stack">
-                  <Avatar user={from} size={28} />
+                  <View className="flex-row">
+                    <Avatar user={from} size={28} />
+                    {o.takenBy ? (
+                      <View style={{ marginLeft: -8, borderRadius: 16, borderWidth: 2, borderColor: c.card }}>
+                        <Avatar user={user(o.takenBy)} size={24} />
+                      </View>
+                    ) : null}
+                  </View>
                   <Text className="flex-1 text-[13px] leading-[18px] text-label">
                     {st === "open" ? `${name(o.fromId)} asked, ${soft(ago(o.createdAt, now))}` : `${name(o.fromId)} and ${name(o.takenBy ?? "").replace("You", "you")}`}
                   </Text>

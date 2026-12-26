@@ -4,7 +4,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Answer, Appreciate, Avatar, Check, Icon, Line, NoHouse, Plate, SectionTitle, Status, useTabBottom } from "@/components/hb/ui";
+import { Answer, Appreciate, Avatar, Check, Eyebrow, Icon, Line, NoHouse, Plate, SectionTitle, Status, useTabBottom } from "@/components/hb/ui";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { success, tick } from "@/lib/haptics";
@@ -61,6 +61,9 @@ export default function Today() {
   const mine = todays.filter((t) => t.assigneeId === me.id);
   const others = todays.filter((t) => t.assigneeId !== me.id);
   const left = mine.filter((t) => !t.doneAt).length;
+  // The house's day as one thing: how much of today is done, by everyone together. Nobody is counted separately.
+  const doneToday = todays.filter((t) => t.doneAt).length;
+  const people = [...new Set(todays.map((t) => t.assigneeId))];
   const coming = tasks
     .filter((t) => t.assigneeId === me.id && t.day > today && !t.doneAt)
     .sort((a, b) => a.day.localeCompare(b.day))
@@ -113,6 +116,7 @@ export default function Today() {
 
           <Animated.View entering={enter(0)}>
             <View className="gap-stack px-margin pb-inset pt-group">
+              <Eyebrow>Today, together</Eyebrow>
               <Text accessibilityRole="header" style={{ fontFamily: display.heavy, fontSize: 34, lineHeight: 40, letterSpacing: -0.6, color: c.primary }}>
                 {headline}
               </Text>
@@ -122,12 +126,33 @@ export default function Today() {
                   <Text className="flex-1 text-[17px] leading-[22px] text-foreground">{sub}</Text>
                 </View>
               ) : null}
+              {todays.length > 0 ? (
+                <View className="gap-stack pt-item" accessible accessibilityLabel={`${doneToday} of ${todays.length} done across the house today`}>
+                  <View className="flex-row gap-[3px]">
+                    {todays.map((t, i) => (
+                      <View key={t.id} className={cn("h-[4px] flex-1 rounded-full", i < doneToday ? "bg-primary" : "bg-foreground/[0.14]")} />
+                    ))}
+                  </View>
+                  <View className="flex-row items-center gap-item">
+                    <View className="flex-row">
+                      {people.map((id, i) => (
+                        <View key={id} style={{ marginLeft: i ? -8 : 0, borderRadius: 16, borderWidth: 2, borderColor: c.background }}>
+                          <Avatar user={user(id)} size={24} />
+                        </View>
+                      ))}
+                    </View>
+                    <Text className="flex-1 text-[15px] leading-[20px] text-muted-foreground">
+                      {doneToday === todays.length ? "Everything for today is done across the house." : `${count(doneToday)} of ${count(todays.length).toLowerCase()} done across the house so far.`}
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
             </View>
           </Animated.View>
 
           {mine.length > 0 ? (
             <Animated.View entering={enter(1)}>
-              <SectionTitle className="mt-inset">Yours today</SectionTitle>
+              <SectionTitle className="mt-inset">Your part today</SectionTitle>
               {mine.map((t, i) => {
                 const tpl = template(t.templateId);
                 return (
@@ -143,12 +168,15 @@ export default function Today() {
                           if (!t.doneAt && left === 1) success();
                         }}
                       />
-                      <View className="flex-1">
-                        <Text className={cn("text-[17px] leading-[22px]", t.doneAt ? "text-muted-foreground" : "text-foreground")} style={{ textDecorationLine: t.doneAt ? "line-through" : "none" }}>
-                          {t.title}
-                        </Text>
-                        {tpl && !t.doneAt ? <Text className="text-[13px] leading-[18px] text-label">{repeatLabel(tpl.repeat, tpl.startDay)}</Text> : null}
-                      </View>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}. Open its history`} onPress={() => router.push({ pathname: "/task/[id]", params: { id: t.id } })} className="min-h-[60px] flex-1 flex-row items-center gap-item active:opacity-60">
+                        <View className="flex-1">
+                          <Text className={cn("text-[17px] leading-[22px]", t.doneAt ? "text-muted-foreground" : "text-foreground")} style={{ textDecorationLine: t.doneAt ? "line-through" : "none" }}>
+                            {t.title}
+                          </Text>
+                          {tpl && !t.doneAt ? <Text className="text-[13px] leading-[18px] text-label">{repeatLabel(tpl.repeat, tpl.startDay)}</Text> : null}
+                        </View>
+                        <Icon name="chevron.right" size={18} />
+                      </Pressable>
                     </View>
                   </View>
                 );
@@ -158,7 +186,7 @@ export default function Today() {
 
           {waiting.length > 0 ? (
             <>
-              <SectionTitle>Waiting for your answer</SectionTitle>
+              <SectionTitle>Waiting on you</SectionTitle>
               {waiting.map((w, i) => (
                 <View key={w.key}>
                   {i ? <Line inset={20 + 36 + 12} /> : null}
@@ -258,7 +286,9 @@ export default function Today() {
                           toast.show({ message: "Promise kept", action: { label: "Undo", onPress: undo } });
                         }}
                       />
-                      <Text className="flex-1 text-[17px] leading-[22px] text-foreground">{p.text}</Text>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`${p.text}. Open its history`} onPress={() => router.push({ pathname: "/promise/[id]", params: { id: p.id } })} className="min-h-[60px] flex-1 justify-center active:opacity-60">
+                        <Text className="text-[17px] leading-[22px] text-foreground">{p.text}</Text>
+                      </Pressable>
                       {st === "overdue" ? <Status tone="warning">Overdue</Status> : st === "disputed" ? <Status tone="warning">Disputed</Status> : st === "renegotiation" ? <Status tone="accent">New day asked</Status> : <Text className="text-[15px] text-muted-foreground">{nearDay(p.due, today)}</Text>}
                     </View>
                   </View>
@@ -289,14 +319,14 @@ export default function Today() {
 
           {coming.length > 0 ? (
             <>
-              <SectionTitle>Coming up for you</SectionTitle>
+              <SectionTitle>Coming up</SectionTitle>
               {coming.map((t, i) => (
                 <View key={t.id}>
                   {i ? <Line /> : null}
-                  <View className="min-h-[52px] flex-row items-center gap-item px-margin">
+                  <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}, ${nearDay(t.day, today)}. Open its history`} onPress={() => router.push({ pathname: "/task/[id]", params: { id: t.id } })} className="min-h-[52px] flex-row items-center gap-item px-margin active:bg-secondary">
                     <Text className="flex-1 text-[17px] leading-[22px] text-foreground">{t.title}</Text>
                     <Text className="text-[15px] text-muted-foreground">{nearDay(t.day, today)}</Text>
-                  </View>
+                  </Pressable>
                 </View>
               ))}
             </>

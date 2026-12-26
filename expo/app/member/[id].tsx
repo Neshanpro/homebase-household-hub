@@ -1,27 +1,20 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Appreciate, Avatar, Line, SectionTitle, Status, type Tone } from "@/components/hb/ui";
+import { Appreciate, Avatar, Icon, Line, SectionTitle, Status } from "@/components/hb/ui";
 import { EmptyState } from "@/components/native";
 import { Button } from "@/components/ui/Button";
 import { tick } from "@/lib/haptics";
 import { ago, availabilityLabel, firstName, houseLabel, monthYear, nearDay, soft } from "@/lib/homebase/format";
 import { useHouse } from "@/lib/homebase/hooks";
-import { activeMembership, availabilityOf, type CommitmentState, commitmentState, contributionsOf, dayKey, scoped, toggleAppreciation } from "@/lib/homebase/logic";
+import { activeMembership, availabilityOf, commitmentState, contributionsOf, dayKey, scoped, toggleAppreciation } from "@/lib/homebase/logic";
+import { PROMISE_STATE } from "@/lib/homebase/offerText";
 import { act } from "@/lib/homebase/store";
 import { readable } from "@/lib/layout";
 import { useThemeColors } from "@/lib/theme";
 
-const PROMISE: Record<CommitmentState, { label: string; tone: Tone }> = {
-  open: { label: "Open", tone: "neutral" },
-  kept: { label: "Kept", tone: "success" },
-  overdue: { label: "Overdue", tone: "warning" },
-  renegotiation: { label: "New day requested", tone: "accent" },
-  renegotiated: { label: "Renegotiated", tone: "neutral" },
-  missed: { label: "Missed", tone: "neutral" },
-  disputed: { label: "Disputed", tone: "warning" },
-};
+const PROMISE = PROMISE_STATE;
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
@@ -109,13 +102,13 @@ export default function Member() {
             <View key={t.id}>
               {i ? <Line /> : null}
               <View className="min-h-[60px] flex-row items-center gap-item pl-margin pr-[8px]">
-                <View className="flex-1">
+                <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}. Open its history`} onPress={() => router.push({ pathname: "/task/[id]", params: { id: t.id } })} className="min-h-[60px] flex-1 justify-center active:opacity-60">
                   <Text className="text-[17px] leading-[22px] text-foreground">{t.title}</Text>
                   <Text className="text-[13px] leading-[18px] text-label">
                     {nearDay(dayKey(t.doneAt ?? 0), today)}
                     {by ? ` · appreciated by ${by}` : ""}
                   </Text>
-                </View>
+                </Pressable>
                 {isMe ? (
                   <View className="w-[12px]" />
                 ) : (
@@ -142,13 +135,16 @@ export default function Member() {
             return (
               <View key={p.id}>
                 {i ? <Line /> : null}
-                <View className="min-h-[60px] justify-center gap-inline px-margin py-stack">
-                  <Text className="text-[17px] leading-[22px] text-foreground">{p.text}</Text>
-                  <View className="flex-row items-center gap-item">
-                    <Status tone={PROMISE[st].tone}>{PROMISE[st].label}</Status>
-                    <Text className="flex-1 text-[13px] leading-[18px] text-label">{p.keptAt ? `kept ${soft(nearDay(dayKey(p.keptAt), today))}` : `for ${soft(nearDay(p.due, today))}`}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={`${p.text}. Open its history`} onPress={() => router.push({ pathname: "/promise/[id]", params: { id: p.id } })} className="min-h-[60px] flex-row items-center gap-item px-margin py-stack active:bg-secondary">
+                  <View className="flex-1 gap-inline">
+                    <Text className="text-[17px] leading-[22px] text-foreground">{p.text}</Text>
+                    <View className="flex-row items-center gap-item">
+                      <Status tone={PROMISE[st].tone}>{PROMISE[st].label}</Status>
+                      <Text className="flex-1 text-[13px] leading-[18px] text-label">{p.keptAt ? `kept ${soft(nearDay(dayKey(p.keptAt), today))}` : `for ${soft(nearDay(p.due, today))}`}</Text>
+                    </View>
                   </View>
-                </View>
+                  <Icon name="chevron.right" size={20} />
+                </Pressable>
               </View>
             );
           })}
