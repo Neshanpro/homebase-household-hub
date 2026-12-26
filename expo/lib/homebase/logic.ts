@@ -1,4 +1,4 @@
-import type { Agreement, Availability, Commitment, Household, Membership, Offer, OfferTerms, Proposal, Repeat, Role, State, Task, Template, User } from "./types";
+import type { Agreement, Availability, Commitment, CommitmentEvent, Household, Membership, Offer, OfferDispute, OfferNegotiation, OfferTerms, Proposal, Repeat, Role, State, Task, TaskChange, Template, User } from "./types";
 
 // HOMEBASE keeps records, never scores: nothing here ranks members, tallies a balance or penalises anyone.
 
@@ -99,14 +99,34 @@ export function availabilityOf(m: Membership | undefined, today: string): { leve
 }
 
 export type OfferState = "open" | "accepted" | "rewardDue" | "delivered" | "settled" | "renegotiating" | "disputed";
+/** The request to change agreed terms that is still waiting for the other party, if any. */
+export function pendingNegotiation(o: Offer): OfferNegotiation | undefined {
+  return o.negotiations.find((n) => !n.decision);
+}
+
+/** The disagreement both parties have not yet said is sorted, if any. */
+export function openDispute(o: Offer): OfferDispute | undefined {
+  return o.disputes.find((d) => !d.resolvedAt);
+}
+
+/** The handover of a task that is still waiting for an answer, if any. Until answered, nothing has changed. */
+export function pendingHandover(s: State, taskId: string): TaskChange | undefined {
+  return s.taskChanges.find((c) => c.taskId === taskId && c.kind === "handover" && !c.decision);
+}
+
+/** Everything asked of a task, oldest first: who asked to hand it over or move it, and how that was answered. */
+export function taskTrail(s: State, taskId: string): TaskChange[] {
+  return s.taskChanges.filter((c) => c.taskId === taskId).sort((a, b) => a.requestedAt - b.requestedAt);
+}
+
 /**
  * Where an offer stands. Accepted, its task and reward are agreed terms: the task for one person, the reward for
  * the other. With a reward it is settled once the person who did the task confirms they received it.
  */
 export function offerState(o: Offer): OfferState {
   if (!o.takenBy) return "open";
-  if (o.disputedAt && !(o.resolvedAt && o.resolvedAt >= o.disputedAt)) return "disputed";
-  if (o.renegotiation) return "renegotiating";
+  if (openDispute(o)) return "disputed";
+  if (pendingNegotiation(o)) return "renegotiating";
   if (!o.doneAt) return "accepted";
   if (!o.reward) return "settled";
   if (!o.deliveredAt) return "rewardDue";
@@ -127,7 +147,11 @@ export function taskState(t: Task, today: string): TaskState {
 }
 
 export type CommitmentState = "open" | "kept" | "overdue" | "renegotiation" | "renegotiated" | "missed" | "disputed";
-/** A factual record of where a promise stands. Nothing is counted against anyone. */
+/**
+ * A factual record of where a promise stands. Overdue is worked out from the date and nothing else; missed is
+ * only ever a recorded outcome (`missedAt`), never something a passing midnight sets. Nothing is counted
+ * against anyone.
+ */
 export function commitmentState(c: Commitment, today: string): CommitmentState {
   if (c.disputedAt) return "disputed";
   if (c.missedAt) return "missed";
@@ -145,7 +169,7 @@ export function needsSignature(a: Agreement | undefined, userId: string): boolea
 /** Something that is waiting for one member's answer. A list of things to do, never a count held against anyone. */
 export type Waiting =
   | { kind: "task"; key: string; task: Task }
-  | { kind: "handover"; key: string; task: Task }
+  | { kind: "handover"; key: string; task: Task; change: TaskChange }
   | { kind: "template"; key: string; template: Template }
   | { kind: "proposal"; key: string; proposal: Proposal }
   | { kind: "sign"; key: string; agreement: Agreement }
@@ -157,7 +181,8 @@ export function waitingOn(s: State, householdId: string, userId: string): Waitin
   const out: Waiting[] = [];
   for (const task of scoped(s.tasks, householdId)) {
     if (task.status === "proposed" && task.assigneeId === userId) out.push({ kind: "task", key: `task-${task.id}`, task });
-    if (task.handover?.toId === userId && !task.doneAt) out.push({ kind: "handover", key: `handover-${task.id}`, task });
+    const change = pendingHandover(s, task.id);
+    if (change?.toAssigneeId === userId && !task.doneAt) out.push({ kind: "handover", key: `handover-${task.id}`, task, change });
   }
   for (const template of scoped(s.templates, householdId)) {
     if (template.status === "proposed" && template.assigneeId === userId) out.push({ kind: "template", key: `template-${template.id}`, template });
@@ -165,10 +190,10 @@ export function waitingOn(s: State, householdId: string, userId: string): Waitin
   for (const offer of scoped(s.offers, householdId)) {
     if (offer.fromId !== userId && offer.takenBy !== userId) continue;
     const st = offerState(offer);
-    if (st === "renegotiating" && offer.renegotiation?.byId !== userId) out.push({ kind: "terms", key: `terms-${offer.id}`, offer });
+    if (st === "renegotiating" && pendingNegotiation(offer)?.byId !== userId) out.push({ kind: "terms", key: `terms-${offer.id}`, offer });
     if (st === "rewardDue" && offer.fromId === userId) out.push({ kind: "reward", key: `reward-${offer.id}`, offer });
     if (st === "delivered" && offer.takenBy === userId) out.push({ kind: "receipt", key: `receipt-${offer.id}`, offer });
-    if (st === "disputed" && !offer.resolvedBy?.includes(userId)) out.push({ kind: "dispute", key: `dispute-${offer.id}`, offer });
+    if (st === "disputed" && !openDispute(offer)?.responses.some((r) => r.userId === userId)) out.push({ kind: "dispute", key: `dispute-${offer.id}`, offer });
   }
   for (const proposal of scoped(s.proposals, householdId)) {
     if (proposal.status === "open" && proposal.fromId !== userId && !proposal.votes.some((v) => v.userId === userId)) out.push({ kind: "proposal", key: `proposal-${proposal.id}`, proposal });
@@ -203,13 +228,16 @@ export function occursOn(t: Pick<Template, "repeat" | "startDay" | "endDay">, da
 export const HORIZON = 13;
 
 /**
- * Makes the dated tasks agreed repeating responsibilities are due, up to HORIZON days ahead. A task's id is its
- * template and day, and each template remembers how far it has been made, so running this again (the app
- * reopened, a new day) adds only what is new and never a duplicate. Returns the same State when nothing is due.
+ * Makes the dated tasks agreed repeating responsibilities are due, up to HORIZON days ahead. It depends only on
+ * the State and the day it is given. A task is identified by its template and scheduled day (its id is built from
+ * both), and each template remembers how far it has been made, so running this again (the app reopened, a new
+ * day, a retry) adds only what is new and never a duplicate, even if a task was since moved to another day.
+ * Proposed, declined and ended templates make nothing. Returns the same State when nothing is due.
  */
 export function materialise(s: State, today: string): State {
   const until = shiftDay(today, HORIZON);
-  const have = new Set(s.tasks.map((t) => t.id));
+  const ids = new Set(s.tasks.map((t) => t.id));
+  const made = new Set(s.tasks.filter((t) => t.templateId).map((t) => `${t.templateId}|${t.scheduledDay ?? t.day}`));
   const added: Task[] = [];
   let touched = false;
   const templates = s.templates.map((tpl) => {
@@ -220,9 +248,11 @@ export function materialise(s: State, today: string): State {
     for (; day <= last; day = shiftDay(day, 1)) {
       if (!occursOn(tpl, day)) continue;
       const id = `t-${tpl.id}-${day}`;
-      if (have.has(id)) continue;
-      have.add(id);
-      added.push({ id, householdId: tpl.householdId, title: tpl.title, symbol: tpl.symbol, assigneeId: tpl.assigneeId, day, status: "agreed", proposedBy: tpl.proposedBy, templateId: tpl.id });
+      const pair = `${tpl.id}|${day}`;
+      if (ids.has(id) || made.has(pair)) continue;
+      ids.add(id);
+      made.add(pair);
+      added.push({ id, householdId: tpl.householdId, title: tpl.title, symbol: tpl.symbol, assigneeId: tpl.assigneeId, day, scheduledDay: day, status: "agreed", proposedBy: tpl.proposedBy, templateId: tpl.id });
     }
     touched = true;
     return { ...tpl, through: last };
@@ -238,13 +268,23 @@ export function materialise(s: State, today: string): State {
 const isAdmin = (s: State, householdId: string, userId: string) => roleOf(s, householdId, userId) === "admin";
 const isMember = (s: State, householdId: string, userId: string) => Boolean(activeMembership(s, userId, householdId));
 const swap = <T extends { id: string }>(list: T[], id: string, next: T): T[] => list.map((x) => (x.id === id ? next : x));
+/** Answers a change request. The record is kept; only its decision is filled in, once. */
+const decide = (list: TaskChange[], id: string, decision: NonNullable<TaskChange["decision"]>, responderId: string, now: number): TaskChange[] =>
+  list.map((c) => (c.id === id && !c.decision ? { ...c, decision, responderId, decidedAt: now } : c));
+const event = (c: Commitment, kind: CommitmentEvent["kind"], byId: string, at: number, more: Partial<CommitmentEvent> = {}): CommitmentEvent[] => [...c.events, { at, byId, kind, ...more }];
 
 // ----- responsibilities -----
 
 export function toggleTask(s: State, id: string, actorId: string, now: number): State {
   const t = s.tasks.find((x) => x.id === id);
   if (!t || t.status !== "agreed" || t.assigneeId !== actorId || !isMember(s, t.householdId, actorId)) return s;
-  return { ...s, tasks: swap(s.tasks, id, { ...t, doneAt: t.doneAt ? undefined : now, appreciatedBy: t.doneAt ? undefined : t.appreciatedBy, handover: undefined }) };
+  // Doing it yourself ends a handover you had asked for; the request stays on the record as withdrawn.
+  const asked = pendingHandover(s, id);
+  return {
+    ...s,
+    tasks: swap(s.tasks, id, { ...t, doneAt: t.doneAt ? undefined : now, appreciatedBy: t.doneAt ? undefined : t.appreciatedBy }),
+    taskChanges: asked && !t.doneAt ? decide(s.taskChanges, asked.id, "withdrawn", actorId, now) : s.taskChanges,
+  };
 }
 
 /** Another member acknowledges a finished contribution. You cannot appreciate your own. */
@@ -290,31 +330,41 @@ export function withdrawTask(s: State, id: string, actorId: string): State {
   return { ...s, tasks: s.tasks.filter((x) => x.id !== id) };
 }
 
-/** Move your own unfinished responsibility to another day. */
-export function moveTask(s: State, id: string, actorId: string, day: string): State {
+/**
+ * Move your own unfinished responsibility to another day. The move is recorded (from which day, to which, by
+ * whom, when); a finished task cannot be moved, so what was done on a day is never rewritten.
+ */
+export function moveTask(s: State, id: string, actorId: string, day: string, now: number): State {
   const t = s.tasks.find((x) => x.id === id);
   if (!t || t.status !== "agreed" || t.assigneeId !== actorId || t.doneAt || t.day === day || !isMember(s, t.householdId, actorId)) return s;
-  return { ...s, tasks: swap(s.tasks, id, { ...t, day }) };
+  const change: TaskChange = {
+    id: uid("ch"), householdId: t.householdId, taskId: id, kind: "move", requesterId: actorId, fromAssigneeId: t.assigneeId, fromDay: t.day, toAssigneeId: t.assigneeId, toDay: day,
+    requestedAt: now, decision: "accepted", responderId: actorId, decidedAt: now,
+  };
+  return { ...s, tasks: swap(s.tasks, id, { ...t, day }), taskChanges: [...s.taskChanges, change] };
 }
 
-/** Ask another member to take over your responsibility. It stays yours until they accept. */
+/** Ask another member to take over your responsibility. Until they accept it stays yours, and you stay responsible. */
 export function requestHandover(s: State, id: string, actorId: string, toId: string, now: number): State {
   const t = s.tasks.find((x) => x.id === id);
-  if (!t || t.status !== "agreed" || t.assigneeId !== actorId || t.doneAt || toId === actorId) return s;
+  if (!t || t.status !== "agreed" || t.assigneeId !== actorId || t.doneAt || toId === actorId || pendingHandover(s, id)) return s;
   if (!isMember(s, t.householdId, actorId) || !isMember(s, t.householdId, toId)) return s;
-  return { ...s, tasks: swap(s.tasks, id, { ...t, handover: { toId, at: now } }) };
+  const change: TaskChange = { id: uid("ch"), householdId: t.householdId, taskId: id, kind: "handover", requesterId: actorId, fromAssigneeId: t.assigneeId, fromDay: t.day, toAssigneeId: toId, toDay: t.day, requestedAt: now };
+  return { ...s, taskChanges: [...s.taskChanges, change] };
 }
 
-export function answerHandover(s: State, id: string, actorId: string, accept: boolean): State {
+/** Only the person asked can answer. Accepting is what makes the task theirs; the request and the answer are kept. */
+export function answerHandover(s: State, id: string, actorId: string, accept: boolean, now: number): State {
   const t = s.tasks.find((x) => x.id === id);
-  if (!t || t.handover?.toId !== actorId || t.doneAt || !isMember(s, t.householdId, actorId)) return s;
-  return { ...s, tasks: swap(s.tasks, id, accept ? { ...t, assigneeId: actorId, handover: undefined } : { ...t, handover: undefined }) };
+  const c = pendingHandover(s, id);
+  if (!t || !c || c.toAssigneeId !== actorId || t.doneAt || !isMember(s, t.householdId, actorId)) return s;
+  return { ...s, tasks: accept ? swap(s.tasks, id, { ...t, assigneeId: actorId }) : s.tasks, taskChanges: decide(s.taskChanges, c.id, accept ? "accepted" : "declined", actorId, now) };
 }
 
-export function cancelHandover(s: State, id: string, actorId: string): State {
-  const t = s.tasks.find((x) => x.id === id);
-  if (!t || !t.handover || t.assigneeId !== actorId) return s;
-  return { ...s, tasks: swap(s.tasks, id, { ...t, handover: undefined }) };
+export function cancelHandover(s: State, id: string, actorId: string, now: number): State {
+  const c = pendingHandover(s, id);
+  if (!c || c.requesterId !== actorId) return s;
+  return { ...s, taskChanges: decide(s.taskChanges, c.id, "withdrawn", actorId, now) };
 }
 
 /**
@@ -398,14 +448,14 @@ const partyTo = (o: Offer, userId: string) => o.fromId === userId || o.takenBy =
 export function addOffer(s: State, actorId: string, householdId: string, terms: OfferTerms, now: number): State {
   const t = cleanTerms(terms);
   if (!isMember(s, householdId, actorId) || !t.title) return s;
-  return { ...s, offers: [...s.offers, { id: uid("o"), householdId, fromId: actorId, ...t, createdAt: now }] };
+  return { ...s, offers: [...s.offers, { id: uid("o"), householdId, fromId: actorId, ...t, createdAt: now, negotiations: [], disputes: [] }] };
 }
 
 /** Accepting makes the task and the reward agreed terms between the two people. */
 export function takeOffer(s: State, id: string, actorId: string, now: number): State {
   const o = s.offers.find((x) => x.id === id);
   if (!o || o.takenBy || o.fromId === actorId || !isMember(s, o.householdId, actorId)) return s;
-  return { ...s, offers: swap(s.offers, id, { ...o, takenBy: actorId, takenAt: now }) };
+  return { ...s, offers: swap(s.offers, id, { ...o, takenBy: actorId, takenAt: now, acceptedTerms: cleanTerms(o) }) };
 }
 
 export function withdrawOffer(s: State, id: string, actorId: string): State {
@@ -431,12 +481,12 @@ export function confirmDelivered(s: State, id: string, actorId: string, now: num
 export function answerReceipt(s: State, id: string, actorId: string, received: boolean, now: number): State {
   const o = s.offers.find((x) => x.id === id);
   if (!o || o.takenBy !== actorId || offerState(o) !== "delivered") return s;
-  return { ...s, offers: swap(s.offers, id, received ? { ...o, receivedAt: now } : { ...o, receiptRefusedAt: now, disputedAt: now, resolvedBy: undefined }) };
+  return { ...s, offers: swap(s.offers, id, received ? { ...o, receivedAt: now } : { ...o, receiptRefusedAt: now, disputes: [...o.disputes, { id: uid("d"), openedBy: actorId, openedAt: now, reason: "notReceived", responses: [] }] }) };
 }
 
 /**
  * Either party can ask to change the agreed terms, or (before the task is done) to call the agreement off.
- * Nothing changes until the other party agrees.
+ * The request is added to the offer's record; the terms themselves do not change until the other party agrees.
  */
 export function requestRenegotiation(s: State, id: string, actorId: string, change: OfferTerms | "release", now: number): State {
   const o = s.offers.find((x) => x.id === id);
@@ -445,62 +495,74 @@ export function requestRenegotiation(s: State, id: string, actorId: string, chan
   if (st !== "accepted" && st !== "rewardDue") return s;
   if (change === "release") {
     if (st !== "accepted") return s;
-    return { ...s, offers: swap(s.offers, id, { ...o, renegotiation: { ...cleanTerms(o), byId: actorId, at: now, release: true } }) };
+    return { ...s, offers: swap(s.offers, id, { ...o, negotiations: [...o.negotiations, { id: uid("n"), byId: actorId, at: now, terms: cleanTerms(o), release: true }] }) };
   }
   const t = cleanTerms(change);
   // Once the task is done, only what is given in return can still change.
   const terms = st === "rewardDue" ? { ...cleanTerms(o), reward: t.reward } : t;
   if (!terms.title || sameTerms(terms, cleanTerms(o))) return s;
-  return { ...s, offers: swap(s.offers, id, { ...o, renegotiation: { ...terms, byId: actorId, at: now } }) };
+  return { ...s, offers: swap(s.offers, id, { ...o, negotiations: [...o.negotiations, { id: uid("n"), byId: actorId, at: now, terms }] }) };
 }
 
-/** The other party agrees, and the new terms apply, or does not, and the offer is marked as a disagreement. */
+/**
+ * The other party agrees, and the new terms apply, or does not, and a disagreement is opened with the terms left
+ * as they were. Either way the request stays on the record with who answered, how and when.
+ */
 export function answerRenegotiation(s: State, id: string, actorId: string, accept: boolean, now: number): State {
   const o = s.offers.find((x) => x.id === id);
-  const r = o?.renegotiation;
+  const r = o ? pendingNegotiation(o) : undefined;
   if (!o || !r || offerState(o) !== "renegotiating" || !partyTo(o, actorId) || r.byId === actorId) return s;
-  if (!accept) return { ...s, offers: swap(s.offers, id, { ...o, renegotiation: undefined, disputedAt: now, resolvedBy: undefined }) };
-  if (r.release) return { ...s, offers: swap(s.offers, id, { ...o, renegotiation: undefined, takenBy: undefined, takenAt: undefined }) };
-  return {
-    ...s,
-    offers: swap(s.offers, id, { ...o, title: r.title, description: r.description, reward: r.reward, deadline: r.deadline, renegotiation: undefined, renegotiatedAt: now }),
-  };
+  const negotiations = o.negotiations.map((n) => (n.id === r.id ? { ...n, decision: accept ? ("accepted" as const) : ("declined" as const), responderId: actorId, decidedAt: now } : n));
+  if (!accept) {
+    return { ...s, offers: swap(s.offers, id, { ...o, negotiations, disputes: [...o.disputes, { id: uid("d"), openedBy: actorId, openedAt: now, reason: "changeRefused", negotiationId: r.id, responses: [] }] }) };
+  }
+  if (r.release) return { ...s, offers: swap(s.offers, id, { ...o, negotiations, takenBy: undefined, takenAt: undefined, acceptedTerms: undefined }) };
+  return { ...s, offers: swap(s.offers, id, { ...o, ...r.terms, negotiations, renegotiatedAt: now }) };
 }
 
-export function cancelRenegotiation(s: State, id: string, actorId: string): State {
+export function cancelRenegotiation(s: State, id: string, actorId: string, now: number): State {
   const o = s.offers.find((x) => x.id === id);
-  if (!o || o.renegotiation?.byId !== actorId) return s;
-  return { ...s, offers: swap(s.offers, id, { ...o, renegotiation: undefined }) };
+  const r = o ? pendingNegotiation(o) : undefined;
+  if (!o || !r || r.byId !== actorId) return s;
+  return { ...s, offers: swap(s.offers, id, { ...o, negotiations: o.negotiations.map((n) => (n.id === r.id ? { ...n, decision: "withdrawn" as const, responderId: actorId, decidedAt: now } : n)) }) };
 }
 
-/** A disagreement ends only when both parties say it is sorted. */
+/**
+ * A disagreement ends only when both parties have said it is sorted; one alone changes nothing but their own
+ * statement. Nobody else, admin or not, can resolve it. The disagreement and both statements stay on the record.
+ */
 export function resolveDispute(s: State, id: string, actorId: string, now: number): State {
   const o = s.offers.find((x) => x.id === id);
-  if (!o || offerState(o) !== "disputed" || !partyTo(o, actorId) || o.resolvedBy?.includes(actorId)) return s;
-  const resolvedBy = [...(o.resolvedBy ?? []), actorId];
-  if (resolvedBy.length < 2) return { ...s, offers: swap(s.offers, id, { ...o, resolvedBy }) };
-  const settledReward = o.deliveredAt && !o.receivedAt ? now : o.receivedAt;
-  return { ...s, offers: swap(s.offers, id, { ...o, resolvedBy: undefined, resolvedAt: now, receivedAt: settledReward }) };
+  const d = o ? openDispute(o) : undefined;
+  if (!o || !d || !partyTo(o, actorId) || d.responses.some((r) => r.userId === actorId)) return s;
+  const responses = [...d.responses, { userId: actorId, at: now }];
+  const both = [o.fromId, o.takenBy].every((u) => responses.some((r) => r.userId === u));
+  const disputes = o.disputes.map((x) => (x.id === d.id ? { ...x, responses, resolvedAt: both ? now : undefined } : x));
+  const receivedAt = both && d.reason === "notReceived" && o.deliveredAt && !o.receivedAt ? now : o.receivedAt;
+  return { ...s, offers: swap(s.offers, id, { ...o, disputes, receivedAt }) };
 }
 
 // ----- promises -----
 
 export function addCommitment(s: State, actorId: string, householdId: string, text: string, due: string, now: number): State {
   if (!isMember(s, householdId, actorId) || !text.trim()) return s;
-  return { ...s, commitments: [...s.commitments, { id: uid("c"), householdId, userId: actorId, text: text.trim(), due, createdAt: now }] };
+  return { ...s, commitments: [...s.commitments, { id: uid("c"), householdId, userId: actorId, text: text.trim(), due, createdAt: now, events: [] }] };
 }
 
 export function setCommitmentKept(s: State, id: string, actorId: string, kept: boolean, now: number): State {
   const c = s.commitments.find((x) => x.id === id);
   if (!c || c.userId !== actorId || c.disputedAt || Boolean(c.keptAt) === kept) return s;
-  return { ...s, commitments: swap(s.commitments, id, kept ? { ...c, keptAt: now, missedAt: undefined, renegotiation: undefined } : { ...c, keptAt: undefined }) };
+  return { ...s, commitments: swap(s.commitments, id, kept ? { ...c, keptAt: now, missedAt: undefined, renegotiation: undefined, events: event(c, "kept", actorId, now) } : { ...c, keptAt: undefined, events: event(c, "keptUndone", actorId, now) }) };
 }
 
-/** The owner records that a promise did not happen. A fact on the record, nothing more. */
+/**
+ * The owner acknowledges that a promise did not happen. This, or both sides of a disagreement settling on it, is
+ * the only way a promise becomes missed: the date passing only ever makes it overdue.
+ */
 export function setCommitmentMissed(s: State, id: string, actorId: string, missed: boolean, now: number): State {
   const c = s.commitments.find((x) => x.id === id);
   if (!c || c.userId !== actorId || c.keptAt || c.disputedAt || Boolean(c.missedAt) === missed) return s;
-  return { ...s, commitments: swap(s.commitments, id, missed ? { ...c, missedAt: now, renegotiation: undefined } : { ...c, missedAt: undefined }) };
+  return { ...s, commitments: swap(s.commitments, id, missed ? { ...c, missedAt: now, renegotiation: undefined, events: event(c, "missed", actorId, now) } : { ...c, missedAt: undefined, events: event(c, "missedUndone", actorId, now) }) };
 }
 
 /** The owner asks for a new day. Another member agrees before it changes (in a home of one it changes at once). */
@@ -508,38 +570,62 @@ export function requestCommitmentChange(s: State, id: string, actorId: string, d
   const c = s.commitments.find((x) => x.id === id);
   if (!c || c.userId !== actorId || c.keptAt || c.missedAt || c.disputedAt || due === c.due || !isMember(s, c.householdId, actorId)) return s;
   if (membersOf(s, c.householdId).length < 2) {
-    return { ...s, commitments: swap(s.commitments, id, { ...c, due, originalDue: c.originalDue ?? c.due, renegotiatedAt: now, renegotiation: undefined }) };
+    return { ...s, commitments: swap(s.commitments, id, { ...c, due, originalDue: c.originalDue ?? c.due, renegotiatedAt: now, renegotiation: undefined, events: event(c, "newDayAgreed", actorId, now, { due }) }) };
   }
-  return { ...s, commitments: swap(s.commitments, id, { ...c, renegotiation: { due, at: now } }) };
+  return { ...s, commitments: swap(s.commitments, id, { ...c, renegotiation: { due, at: now }, events: event(c, "newDayRequested", actorId, now, { due }) }) };
 }
 
 export function answerCommitmentChange(s: State, id: string, actorId: string, accept: boolean, now: number): State {
   const c = s.commitments.find((x) => x.id === id);
   if (!c || !c.renegotiation || c.userId === actorId || !isMember(s, c.householdId, actorId)) return s;
   const next: Commitment = accept
-    ? { ...c, due: c.renegotiation.due, originalDue: c.originalDue ?? c.due, renegotiatedAt: now, renegotiation: undefined }
-    : { ...c, renegotiation: undefined, disputedAt: now, disputedBy: actorId };
+    ? { ...c, due: c.renegotiation.due, originalDue: c.originalDue ?? c.due, renegotiatedAt: now, renegotiation: undefined, events: event(c, "newDayAgreed", actorId, now, { due: c.renegotiation.due }) }
+    : {
+        ...c,
+        renegotiation: undefined,
+        disputedAt: now,
+        disputedBy: actorId,
+        events: [...event(c, "newDayRefused", actorId, now, { due: c.renegotiation.due }), { at: now, byId: actorId, kind: "disputed" as const }],
+      };
   return { ...s, commitments: swap(s.commitments, id, next) };
 }
 
-export function cancelCommitmentChange(s: State, id: string, actorId: string): State {
+export function cancelCommitmentChange(s: State, id: string, actorId: string, now: number): State {
   const c = s.commitments.find((x) => x.id === id);
   if (!c || !c.renegotiation || c.userId !== actorId) return s;
-  return { ...s, commitments: swap(s.commitments, id, { ...c, renegotiation: undefined }) };
+  return { ...s, commitments: swap(s.commitments, id, { ...c, renegotiation: undefined, events: event(c, "requestWithdrawn", actorId, now, { due: c.renegotiation.due }) }) };
 }
 
 /** Another member does not agree that a promise was kept. */
 export function disputeCommitment(s: State, id: string, actorId: string, now: number): State {
   const c = s.commitments.find((x) => x.id === id);
   if (!c || !c.keptAt || c.disputedAt || c.userId === actorId || !isMember(s, c.householdId, actorId)) return s;
-  return { ...s, commitments: swap(s.commitments, id, { ...c, disputedAt: now, disputedBy: actorId }) };
+  return { ...s, commitments: swap(s.commitments, id, { ...c, disputedAt: now, disputedBy: actorId, events: event(c, "disputed", actorId, now) }) };
 }
 
-/** The member who disagreed says it is sorted. */
-export function settleCommitmentDispute(s: State, id: string, actorId: string): State {
+/**
+ * Settling a disagreement about a promise takes both sides: its owner and the member who disagreed. One proposes
+ * how it should stand (kept, missed, or still open) and it applies only when the other agrees to the same.
+ * Proposing something else replaces the proposal; nobody settles it alone, and every step is recorded.
+ */
+export function settleCommitmentDispute(s: State, id: string, actorId: string, outcome: "kept" | "missed" | "open", now: number): State {
   const c = s.commitments.find((x) => x.id === id);
-  if (!c || !c.disputedAt || c.disputedBy !== actorId) return s;
-  return { ...s, commitments: swap(s.commitments, id, { ...c, disputedAt: undefined, disputedBy: undefined }) };
+  if (!c || !c.disputedAt || (actorId !== c.userId && actorId !== c.disputedBy) || !isMember(s, c.householdId, actorId)) return s;
+  const r = c.resolution;
+  if (r && r.byId === actorId && r.outcome === outcome) return s;
+  if (!r || r.byId === actorId || r.outcome !== outcome) {
+    return { ...s, commitments: swap(s.commitments, id, { ...c, resolution: { outcome, byId: actorId, at: now }, events: event(c, "resolutionProposed", actorId, now, { outcome }) }) };
+  }
+  const settled: Commitment = {
+    ...c,
+    disputedAt: undefined,
+    disputedBy: undefined,
+    resolution: undefined,
+    keptAt: outcome === "kept" ? (c.keptAt ?? now) : undefined,
+    missedAt: outcome === "missed" ? now : undefined,
+    events: event(c, "resolved", actorId, now, { outcome }),
+  };
+  return { ...s, commitments: swap(s.commitments, id, settled) };
 }
 
 // ----- recognition -----
@@ -626,8 +712,9 @@ function afterDeparture(s: State, householdId: string, userId: string, now: numb
       .filter((t) => !(t.householdId === householdId && t.assigneeId === userId && t.status === "proposed"))
       .map((t) => (t.householdId === householdId && t.assigneeId === userId && t.status === "agreed" ? { ...t, status: "ended" as const, endDay: today } : t)),
     tasks: s.tasks
-      .filter((t) => !(t.householdId === householdId && t.assigneeId === userId && !t.doneAt && t.day >= today))
-      .map((t) => (t.householdId === householdId && t.handover?.toId === userId ? { ...t, handover: undefined } : t)),
+      .filter((t) => !(t.householdId === householdId && t.assigneeId === userId && !t.doneAt && t.day >= today)),
+    // A handover that was waiting on them is closed, not erased.
+    taskChanges: s.taskChanges.map((c) => (c.householdId === householdId && !c.decision && (c.toAssigneeId === userId || c.requesterId === userId) ? { ...c, decision: "withdrawn" as const, responderId: userId, decidedAt: now } : c)),
     proposals: s.proposals.map((p) => (p.householdId === householdId && p.status === "open" && p.fromId === userId ? { ...p, status: "withdrawn" as const, closedAt: now } : p)),
   };
   for (const p of next.proposals.filter((x) => x.householdId === householdId && x.status === "open")) next = settleProposal(next, p.id, now);

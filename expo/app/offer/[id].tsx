@@ -69,7 +69,10 @@ export default function OfferScreen() {
   const party = iOffered || iAccepted;
   const other = iOffered ? taker : from;
   const otherName = other ? firstName(other.name) : "them";
-  const r = o.renegotiation;
+  const r = L.pendingNegotiation(o);
+  const dispute = L.openDispute(o);
+  const name = (id: string | undefined) => (id === me.id ? "you" : firstName(s.users.find((u) => u.id === id)?.name ?? ""));
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   const askedBy = r ? firstName(s.users.find((u) => u.id === r.byId)?.name ?? "") : "";
 
   const run = (message: string, fn: (x: State) => State, firm = false) => {
@@ -78,19 +81,35 @@ export default function OfferScreen() {
     const { undo, changed } = act(fn);
     if (changed) toast.show({ message, action: { label: "Undo", onPress: undo } });
   };
+  // An answer given to someone else goes on the record as it is: it is not offered an Undo that would erase it.
+  const record = (message: string, fn: (x: State) => State, _firm?: boolean) => {
+    tick();
+    if (act(fn).changed) toast.show({ message });
+  };
   const terms = () => router.push({ pathname: "/add", params: { kind: "terms", id: o.id } });
 
+  // The whole record, oldest first: every request, every answer, and who gave it.
   const facts: [string, number | undefined][] = [
     ["Offered", o.createdAt],
     ["Accepted", o.takenAt],
-    ["Terms changed by agreement", o.renegotiatedAt],
     ["Task done", o.doneAt],
     ["Reward given", o.deliveredAt],
     ["Marked as not received", o.receiptRefusedAt],
     ["Reward received", o.receivedAt],
-    ["Disagreement sorted", o.resolvedAt],
   ];
+  for (const n of o.negotiations) {
+    facts.push([`${cap(name(n.byId))} asked to ${n.release ? "call it off" : "change the terms"}`, n.at]);
+    if (n.decision === "accepted") facts.push([n.release ? `Called off, agreed by ${name(n.responderId)}` : "Terms changed by agreement", n.decidedAt]);
+    if (n.decision === "declined") facts.push([`${cap(name(n.responderId))} didn't agree to the change`, n.decidedAt]);
+    if (n.decision === "withdrawn") facts.push([`${cap(name(n.responderId))} took the request back`, n.decidedAt]);
+  }
+  for (const d of o.disputes) {
+    for (const x of d.responses) facts.push([`${cap(name(x.userId))} said it's sorted`, x.at]);
+    facts.push(["Disagreement sorted by both", d.resolvedAt]);
+  }
   const shown = facts.filter((f): f is [string, number] => Boolean(f[1])).sort((a, b) => a[1] - b[1]);
+  const first = o.acceptedTerms;
+  const changed = first && (first.title !== o.title || first.description !== o.description || first.reward !== o.reward || first.deadline !== o.deadline);
 
   let actions: ReactNode = null;
   if (st === "open" && !iOffered) {
@@ -151,10 +170,10 @@ export default function OfferScreen() {
     actions = (
       <>
         <Text className="text-[15px] leading-[21px] text-foreground">{otherName} says you've had the reward. Did you get it?</Text>
-        <Button className="min-h-[52px]" onPress={() => run("Confirmed. All settled.", (x) => L.answerReceipt(x, o.id, me.id, true, Date.now()), true)}>
+        <Button className="min-h-[52px]" onPress={() => record("Confirmed. All settled.", (x) => L.answerReceipt(x, o.id, me.id, true, Date.now()), true)}>
           Yes, I received it
         </Button>
-        <Button variant="quiet" onPress={() => run("Marked as not received", (x) => L.answerReceipt(x, o.id, me.id, false, Date.now()))}>
+        <Button variant="quiet" onPress={() => record("Marked as not received", (x) => L.answerReceipt(x, o.id, me.id, false, Date.now()))}>
           Not received
         </Button>
       </>
@@ -183,16 +202,16 @@ export default function OfferScreen() {
               <Text className="text-[15px] leading-[21px] text-foreground">If you both agree, the offer goes back to being open for anyone.</Text>
             ) : (
               <View className="gap-inline">
-                {r.title !== o.title ? <Text className="text-[15px] leading-[21px] text-foreground">Task: {r.title}</Text> : null}
-                {r.description !== o.description ? <Text className="text-[15px] leading-[21px] text-foreground">Details: {r.description ?? "none"}</Text> : null}
-                {r.reward !== o.reward ? <Text className="text-[15px] leading-[21px] text-foreground">In return: {r.reward ?? "nothing"}</Text> : null}
-                {r.deadline !== o.deadline ? <Text className="text-[15px] leading-[21px] text-foreground">By: {r.deadline ? nearDay(r.deadline, today) : "no set day"}</Text> : null}
+                {r.terms.title !== o.title ? <Text className="text-[15px] leading-[21px] text-foreground">Task: {r.terms.title}</Text> : null}
+                {r.terms.description !== o.description ? <Text className="text-[15px] leading-[21px] text-foreground">Details: {r.terms.description ?? "none"}</Text> : null}
+                {r.terms.reward !== o.reward ? <Text className="text-[15px] leading-[21px] text-foreground">In return: {r.terms.reward ?? "nothing"}</Text> : null}
+                {r.terms.deadline !== o.deadline ? <Text className="text-[15px] leading-[21px] text-foreground">By: {r.terms.deadline ? nearDay(r.terms.deadline, today) : "no set day"}</Text> : null}
               </View>
             )}
             {!party ? null : r.byId === me.id ? (
               <View className="flex-row items-center gap-item">
                 <Text className="flex-1 text-[13px] leading-[18px] text-label">Waiting for {otherName}. Until then, what you agreed stands.</Text>
-                <Button variant="quiet" onPress={() => run("Request taken back", (x) => L.cancelRenegotiation(x, o.id, me.id))}>
+                <Button variant="quiet" onPress={() => run("Request taken back", (x) => L.cancelRenegotiation(x, o.id, me.id, Date.now()))}>
                   Take back
                 </Button>
               </View>
@@ -201,8 +220,8 @@ export default function OfferScreen() {
                 subject="the change"
                 yes="Agree"
                 no="Don't agree"
-                onYes={() => run(r.release ? "Called off. It's open again." : "Agreed. The new terms apply.", (x) => L.answerRenegotiation(x, o.id, me.id, true, Date.now()))}
-                onNo={() => run("Not agreed. What you agreed before stands.", (x) => L.answerRenegotiation(x, o.id, me.id, false, Date.now()))}
+                onYes={() => record(r.release ? "Called off. It's open again." : "Agreed. The new terms apply.", (x) => L.answerRenegotiation(x, o.id, me.id, true, Date.now()))}
+                onNo={() => record("Not agreed. What you agreed before stands.", (x) => L.answerRenegotiation(x, o.id, me.id, false, Date.now()))}
               />
             )}
           </Panel>
@@ -214,14 +233,14 @@ export default function OfferScreen() {
           <Panel className="gap-item">
             <Text className="font-display-semi text-[17px] leading-[22px] text-foreground">{party ? "You two don't agree on this yet" : `${firstName(from.name)} and ${taker ? firstName(taker.name) : ""} don't agree on this yet`}</Text>
             <Text className="text-[15px] leading-[21px] text-foreground">
-              {o.receiptRefusedAt && o.receiptRefusedAt >= (o.disputedAt ?? 0) ? "One says the reward was given, the other that it hasn't arrived." : "A change to the terms was asked for and not agreed."} It's between the two of {party ? "you" : "them"} to talk through. When it's sorted, both say so here.
+              {dispute?.reason === "notReceived" ? "One says the reward was given, the other that it hasn't arrived." : "A change to the terms was asked for and not agreed."} It's between the two of {party ? "you" : "them"} to talk through. When it's sorted, both say so here.
             </Text>
             {party ? (
-              o.resolvedBy?.includes(me.id) ? (
+              dispute?.responses.some((x) => x.userId === me.id) ? (
                 <Text className="text-[13px] leading-[18px] text-label">You've said it's sorted. Waiting for {otherName}.</Text>
               ) : (
                 <View className="flex-row">
-                  <Button onPress={() => run(o.resolvedBy?.length ? "Sorted between you" : `Noted. Waiting for ${otherName}.`, (x) => L.resolveDispute(x, o.id, me.id, Date.now()))}>It's sorted</Button>
+                  <Button onPress={() => record(dispute?.responses.length ? "Sorted between you" : `Noted. Waiting for ${otherName}.`, (x) => L.resolveDispute(x, o.id, me.id, Date.now()))}>It's sorted</Button>
                 </View>
               )
             ) : null}
@@ -233,6 +252,16 @@ export default function OfferScreen() {
       <Term label="In return">{o.reward ?? "A favour, nothing in return"}</Term>
       <Line />
       <Term label="By">{o.deadline ? nearDay(o.deadline, today) : "No set day"}</Term>
+
+      {changed && first ? (
+        <>
+          <SectionTitle>As first agreed</SectionTitle>
+          {first.title !== o.title ? <Term label="Task">{first.title}</Term> : null}
+          <Term label="In return">{first.reward ?? "A favour, nothing in return"}</Term>
+          <Line />
+          <Term label="By">{first.deadline ? nearDay(first.deadline, today) : "No set day"}</Term>
+        </>
+      ) : null}
 
       <SectionTitle>Who does what</SectionTitle>
       {taker ? (
@@ -257,7 +286,7 @@ export default function OfferScreen() {
         <>
           <SectionTitle>So far</SectionTitle>
           {shown.map(([label, at], i) => (
-            <View key={label}>
+            <View key={`${label}-${at}`}>
               {i ? <Line /> : null}
               <View className="min-h-[44px] flex-row items-center px-margin">
                 <Text className="flex-1 text-[15px] leading-[20px] text-foreground">{label}</Text>

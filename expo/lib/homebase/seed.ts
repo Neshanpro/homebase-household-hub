@@ -1,5 +1,5 @@
 import { dayKey, keyToDate, materialise, occursOn, shiftDay } from "./logic";
-import type { Agreement, Commitment, Membership, Offer, Proposal, Repeat, State, Task, Template, Thanks } from "./types";
+import type { Agreement, Commitment, CommitmentEvent, Membership, Offer, Proposal, Repeat, State, Task, Template, Thanks } from "./types";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -90,7 +90,7 @@ export function seed(now: number = Date.now()): State {
       if (!occursOn(t, day)) continue;
       const done = !skip(offset + 21, i);
       tasks.push({
-        id: `t-${t.id}-${day}`, householdId: t.householdId, title: t.title, symbol: t.symbol, assigneeId: t.assigneeId, day, status: "agreed", proposedBy: t.proposedBy, templateId: t.id,
+        id: `t-${t.id}-${day}`, householdId: t.householdId, title: t.title, symbol: t.symbol, assigneeId: t.assigneeId, day, status: "agreed", proposedBy: t.proposedBy, templateId: t.id, scheduledDay: day,
         doneAt: done ? at(offset, 19) : undefined,
         appreciatedBy: done && inHouse && (offset + 21 + i) % 3 === 0 ? [rest(t.assigneeId)[(offset + 21) % 3]] : undefined,
       });
@@ -116,20 +116,25 @@ export function seed(now: number = Date.now()): State {
   );
 
   // ---- offers: a task, and optionally what is given in return ----
-  const offers: Offer[] = [
+  const offerList: (Omit<Offer, "negotiations" | "disputes"> & Partial<Pick<Offer, "negotiations" | "disputes">>)[] = [
     { id: "o-1", householdId: CALDER, fromId: "u-kofi", title: "Cover my bathroom clean this Saturday", description: "The fortnightly one: bath, sink and floor. About forty minutes.", reward: "Short rib from the restaurant for your dinner", deadline: onOrAfter(today, 6), createdAt: now - 5 * HOUR },
     { id: "o-2", householdId: CALDER, fromId: "u-bea", title: "Wait in for the boiler engineer", description: "They've given a window of eight to twelve.", reward: "I'll cook for you that evening", deadline: onOrAfter(shiftDay(today, 1), 2), createdAt: now - 26 * HOUR },
     { id: "o-3", householdId: CALDER, fromId: "u-tomas", title: "Swap bins week with me", createdAt: now - 2 * DAY },
     { id: "o-9", householdId: CALDER, fromId: "u-bea", title: "Help me move the bookcase upstairs", reward: "You choose Friday's film", deadline: shiftDay(today, 3), createdAt: now - 2 * DAY, takenBy: ME, takenAt: now - 40 * HOUR },
     {
       id: "o-10", householdId: CALDER, fromId: ME, title: "Help me carry the old sofa to the tip", description: "Two-person job. I've booked the van.", reward: "Dinner at Lahore Kitchen", deadline: shiftDay(today, 2), createdAt: now - 3 * DAY, takenBy: "u-kofi", takenAt: now - 2 * DAY,
-      renegotiation: { byId: "u-kofi", at: now - 4 * HOUR, title: "Help me carry the old sofa to the tip", description: "Two-person job. I've booked the van.", reward: "Dinner at Lahore Kitchen", deadline: shiftDay(today, 6) },
+      negotiations: [
+        // An earlier ask I withdrew, then Kofi's, still waiting for my answer.
+        { id: "n-10a", byId: ME, at: now - 30 * HOUR, terms: { title: "Help me carry the old sofa to the tip", description: "Two-person job. I've booked the van.", reward: "Lunch at Lahore Kitchen", deadline: shiftDay(today, 2) }, decision: "withdrawn", responderId: ME, decidedAt: now - 29 * HOUR },
+        { id: "n-10b", byId: "u-kofi", at: now - 4 * HOUR, terms: { title: "Help me carry the old sofa to the tip", description: "Two-person job. I've booked the van.", reward: "Dinner at Lahore Kitchen", deadline: shiftDay(today, 6) } },
+      ],
     },
     { id: "o-4", householdId: CALDER, fromId: ME, title: "Take my recycling run on Monday", reward: "A coffee from Dario's", createdAt: now - 4 * DAY, takenBy: "u-tomas", takenAt: now - 3 * DAY, doneAt: now - 1 * DAY },
     { id: "o-5", householdId: CALDER, fromId: "u-tomas", title: "Do my kitchen reset after night shift", reward: "Pastries on Saturday morning", createdAt: now - 9 * DAY, takenBy: ME, takenAt: now - 9 * DAY + HOUR, doneAt: now - 8 * DAY, deliveredAt: now - 1 * DAY },
     {
       id: "o-11", householdId: CALDER, fromId: "u-bea", title: "Water my plants while I'm away", reward: "A bottle of the good olive oil", createdAt: now - 12 * DAY, takenBy: "u-tomas", takenAt: now - 11 * DAY, doneAt: now - 5 * DAY,
-      deliveredAt: now - 3 * DAY, receiptRefusedAt: now - 2 * DAY, disputedAt: now - 2 * DAY, resolvedBy: ["u-bea"],
+      deliveredAt: now - 3 * DAY, receiptRefusedAt: now - 2 * DAY,
+      disputes: [{ id: "d-11", openedBy: "u-tomas", openedAt: now - 2 * DAY, reason: "notReceived", responses: [{ userId: "u-bea", at: now - 1 * DAY }] }],
     },
     { id: "o-6", householdId: CALDER, fromId: "u-kofi", title: "Collect my parcel from the depot", reward: "A lift to the station on Friday", createdAt: now - 14 * DAY, takenBy: ME, takenAt: now - 14 * DAY + HOUR, doneAt: now - 13 * DAY, deliveredAt: now - 11 * DAY, receivedAt: now - 11 * DAY },
     { id: "o-7", householdId: CALDER, fromId: ME, title: "Hoover the stairs for me this Sunday", reward: "Cinema ticket, my treat", createdAt: now - 17 * DAY, takenBy: "u-bea", takenAt: now - 17 * DAY + HOUR, doneAt: now - 16 * DAY, deliveredAt: now - 14 * DAY, receivedAt: now - 14 * DAY },
@@ -137,13 +142,13 @@ export function seed(now: number = Date.now()): State {
   ];
 
   // ---- promises: a factual record of where each one stands ----
-  const commitments: Commitment[] = [
+  const promiseList: (Omit<Commitment, "events"> & { events?: CommitmentEvent[] })[] = [
     { id: "c-1", householdId: CALDER, userId: ME, text: "Call the landlord about the damp patch", due: today, createdAt: now - 3 * DAY },
     { id: "c-2", householdId: CALDER, userId: ME, text: "Fix the wobbly shelf in the hallway", due: shiftDay(today, 2), createdAt: now - 2 * DAY },
     { id: "c-3", householdId: CALDER, userId: "u-tomas", text: "Replace the bulb on the landing", due: shiftDay(today, -1), createdAt: now - 6 * DAY },
-    { id: "c-5", householdId: CALDER, userId: "u-kofi", text: "Deep clean the extractor fan", due: shiftDay(today, 1), createdAt: now - 4 * DAY, renegotiation: { due: shiftDay(today, 8), at: now - 6 * HOUR } },
+    { id: "c-5", householdId: CALDER, userId: "u-kofi", text: "Deep clean the extractor fan", due: shiftDay(today, 1), createdAt: now - 4 * DAY, renegotiation: { due: shiftDay(today, 8), at: now - 6 * HOUR }, events: [{ at: now - 6 * HOUR, byId: "u-kofi", kind: "newDayRequested", due: shiftDay(today, 8) }] },
     { id: "c-12", householdId: CALDER, userId: "u-bea", text: "Get the hallway light fixed", due: shiftDay(today, 5), originalDue: shiftDay(today, -2), renegotiatedAt: now - 3 * DAY, createdAt: now - 9 * DAY },
-    { id: "c-13", householdId: CALDER, userId: "u-kofi", text: "Return the borrowed drill to next door", due: shiftDay(today, -3), createdAt: now - 8 * DAY, keptAt: now - 2 * DAY, disputedAt: now - 1 * DAY, disputedBy: "u-tomas" },
+    { id: "c-13", householdId: CALDER, userId: "u-kofi", text: "Return the borrowed drill to next door", due: shiftDay(today, -3), createdAt: now - 8 * DAY, keptAt: now - 2 * DAY, disputedAt: now - 1 * DAY, disputedBy: "u-tomas", events: [{ at: now - 2 * DAY, byId: "u-kofi", kind: "kept" }, { at: now - 1 * DAY, byId: "u-tomas", kind: "disputed" }] },
     { id: "c-4", householdId: CALDER, userId: "u-bea", text: "Pay my share of the broadband", due: shiftDay(today, -3), createdAt: now - 8 * DAY, keptAt: now - 4 * DAY },
     { id: "c-6", householdId: CALDER, userId: "u-kofi", text: "Bring the spare key back from work", due: shiftDay(today, -6), createdAt: now - 10 * DAY, keptAt: now - 7 * DAY },
     { id: "c-7", householdId: CALDER, userId: ME, text: "Book the chimney sweep", due: shiftDay(today, -9), createdAt: now - 15 * DAY, keptAt: now - 10 * DAY },
@@ -218,16 +223,31 @@ export function seed(now: number = Date.now()): State {
     { id: "p-b1", householdId: BAKERY, fromId: "u-priya", title: "Phones away at dinner", body: "When we eat together, phones stay in the other room.", createdAt: now - 1 * DAY, votes: [], status: "open" },
   ];
 
-  let state: State = { v: 2, meId: ME, activeHouseholdId: CALDER, users, households, memberships, templates, tasks, offers, commitments, thanks, agreements, proposals };
+  // Every accepted offer keeps the terms as they were accepted; every promise has its history.
+  const offers: Offer[] = offerList.map((o) => ({ ...o, acceptedTerms: o.takenBy ? { title: o.title, description: o.description, reward: o.reward, deadline: o.deadline } : undefined, negotiations: o.negotiations ?? [], disputes: o.disputes ?? [] }));
+  const commitments: Commitment[] = promiseList.map((c) => ({
+    ...c,
+    events:
+      c.events ??
+      [
+        ...(c.renegotiatedAt ? [{ at: c.renegotiatedAt - HOUR, byId: c.userId, kind: "newDayRequested" as const, due: c.due }, { at: c.renegotiatedAt, byId: c.userId === ME ? "u-bea" : ME, kind: "newDayAgreed" as const, due: c.due }] : []),
+        ...(c.keptAt ? [{ at: c.keptAt, byId: c.userId, kind: "kept" as const }] : []),
+        ...(c.missedAt ? [{ at: c.missedAt, byId: c.userId, kind: "missed" as const }] : []),
+      ],
+  }));
+  let state: State = { v: 3, meId: ME, activeHouseholdId: CALDER, users, households, memberships, templates, tasks, taskChanges: [], offers, commitments, thanks, agreements, proposals };
   // The coming days are made from the templates exactly as they are on any later launch.
   state = materialise(state, today);
   const nextHall = state.tasks.find((t) => t.templateId === "r-hall" && t.day > today);
   return {
     ...state,
+    // Bea has asked me to take a hallway turn. It is still hers until I answer.
+    taskChanges: nextHall
+      ? [{ id: "ch-hall", householdId: CALDER, taskId: nextHall.id, kind: "handover", requesterId: nextHall.assigneeId, fromAssigneeId: nextHall.assigneeId, fromDay: nextHall.day, toAssigneeId: ME, toDay: nextHall.day, requestedAt: now - 3 * HOUR }]
+      : [],
     tasks: state.tasks.map((t, i) => {
       // Today is already under way for the others; someone has asked to hand a turn over.
       if (t.day === today && t.templateId && t.assigneeId !== ME && i % 2 === 0) return { ...t, doneAt: earlier };
-      if (nextHall && t.id === nextHall.id) return { ...t, handover: { toId: ME, at: now - 3 * HOUR } };
       return t;
     }),
   };

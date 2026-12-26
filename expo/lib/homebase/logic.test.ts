@@ -117,7 +117,7 @@ describe("household permissions", () => {
     const finished = s.tasks.find((t) => t.householdId === CALDER && t.assigneeId === TOMAS && t.doneAt)!;
     expect(L.toggleTask(s, finished.id, BEA, NOW)).toBe(s);
     expect(L.withdrawTask(s, finished.id, BEA)).toBe(s);
-    expect(L.moveTask(s, "t-fridge", BEA, L.shiftDay(TODAY, 1))).toBe(s);
+    expect(L.moveTask(s, "t-fridge", BEA, L.shiftDay(TODAY, 1), NOW)).toBe(s);
     // o-10: Asha's offer, accepted by Kofi. Bea is an admin and no party to it.
     expect(L.completeOffer(s, "o-10", BEA, NOW)).toBe(s);
     expect(L.requestRenegotiation(s, "o-4", BEA, { title: "Something else" }, NOW)).toBe(s);
@@ -191,20 +191,69 @@ describe("responsibilities belong to every adult", () => {
   test("handing over your own responsibility needs the other person's acceptance", () => {
     const s = s0();
     const asked = L.requestHandover(s, "t-fridge", ME, TOMAS, NOW);
+    // Until Tomás answers it is still mine, and I can still do it.
     expect(task(asked, "t-fridge").assigneeId).toBe(ME);
-    expect(L.answerHandover(asked, "t-fridge", BEA, true)).toBe(asked);
-    expect(task(L.answerHandover(asked, "t-fridge", TOMAS, false), "t-fridge")).toMatchObject({ assigneeId: ME, handover: undefined });
-    expect(task(L.answerHandover(asked, "t-fridge", TOMAS, true), "t-fridge").assigneeId).toBe(TOMAS);
+    expect(L.pendingHandover(asked, "t-fridge")).toMatchObject({ requesterId: ME, fromAssigneeId: ME, toAssigneeId: TOMAS, fromDay: TODAY, toDay: TODAY, requestedAt: NOW });
+    expect(L.requestHandover(asked, "t-fridge", ME, BEA, NOW)).toBe(asked);
+    expect(L.answerHandover(asked, "t-fridge", BEA, true, NOW)).toBe(asked);
+    const declined = L.answerHandover(asked, "t-fridge", TOMAS, false, NOW + 1);
+    expect(task(declined, "t-fridge").assigneeId).toBe(ME);
+    expect(L.pendingHandover(declined, "t-fridge")).toBeUndefined();
+    const accepted = L.answerHandover(asked, "t-fridge", TOMAS, true, NOW + 1);
+    expect(task(accepted, "t-fridge").assigneeId).toBe(TOMAS);
     // Nobody hands over a task that is not theirs.
     expect(L.requestHandover(s, "t-step", ME, TOMAS, NOW)).toBe(s);
+  });
+
+  test("every handover request and its answer stays on the record", () => {
+    const s = s0();
+    const n = s.taskChanges.length;
+    let x = L.requestHandover(s, "t-fridge", ME, TOMAS, NOW);
+    x = L.answerHandover(x, "t-fridge", TOMAS, false, NOW + 1);
+    x = L.requestHandover(x, "t-fridge", ME, BEA, NOW + 2);
+    x = L.cancelHandover(x, "t-fridge", ME, NOW + 3);
+    x = L.requestHandover(x, "t-fridge", ME, KOFI, NOW + 4);
+    x = L.answerHandover(x, "t-fridge", KOFI, true, NOW + 5);
+    const trail = L.taskTrail(x, "t-fridge");
+    expect(x.taskChanges.length).toBe(n + 3);
+    expect(trail.map((c) => [c.toAssigneeId, c.decision, c.responderId, c.decidedAt])).toEqual([
+      [TOMAS, "declined", TOMAS, NOW + 1],
+      [BEA, "withdrawn", ME, NOW + 3],
+      [KOFI, "accepted", KOFI, NOW + 5],
+    ]);
+    // Who it was first assigned to can still be read once it has changed hands.
+    expect(trail.every((c) => c.fromAssigneeId === ME && c.requesterId === ME)).toBe(true);
+    expect(task(x, "t-fridge").assigneeId).toBe(KOFI);
+    expect(new Set(x.taskChanges.map((c) => c.id)).size).toBe(x.taskChanges.length);
+    // An answered request cannot be answered again.
+    expect(L.answerHandover(x, "t-fridge", KOFI, false, NOW + 6)).toBe(x);
+  });
+
+  test("doing the task yourself closes the handover you asked for, without erasing it", () => {
+    const asked = L.requestHandover(s0(), "t-fridge", ME, TOMAS, NOW);
+    const done = L.toggleTask(asked, "t-fridge", ME, NOW + 1);
+    expect(task(done, "t-fridge")).toMatchObject({ assigneeId: ME, doneAt: NOW + 1 });
+    expect(L.taskTrail(done, "t-fridge").at(-1)).toMatchObject({ decision: "withdrawn", decidedAt: NOW + 1 });
+    expect(L.answerHandover(done, "t-fridge", TOMAS, true, NOW + 2)).toBe(done);
   });
 
   test("you can move your own unfinished responsibility, not anyone else's", () => {
     const s = s0();
     const tomorrow = L.shiftDay(TODAY, 1);
-    expect(task(L.moveTask(s, "t-fridge", ME, tomorrow), "t-fridge").day).toBe(tomorrow);
-    expect(L.moveTask(s, "t-step", ME, tomorrow)).toBe(s);
-    expect(L.moveTask(s, "t-kettle", ME, tomorrow)).toBe(s);
+    const moved = L.moveTask(s, "t-fridge", ME, tomorrow, NOW);
+    expect(task(moved, "t-fridge").day).toBe(tomorrow);
+    expect(L.taskTrail(moved, "t-fridge").at(-1)).toMatchObject({ kind: "move", requesterId: ME, fromDay: TODAY, toDay: tomorrow, fromAssigneeId: ME, toAssigneeId: ME, decision: "accepted", requestedAt: NOW });
+    expect(L.moveTask(s, "t-step", ME, tomorrow, NOW)).toBe(s);
+    expect(L.moveTask(s, "t-fridge", ME, TODAY, NOW)).toBe(s);
+  });
+
+  test("a finished task cannot be moved, so what was done on a day is never rewritten", () => {
+    const s = s0();
+    const tomorrow = L.shiftDay(TODAY, 1);
+    expect(L.moveTask(s, "t-kettle", ME, tomorrow, NOW)).toBe(s);
+    const done = L.toggleTask(s, "t-fridge", ME, NOW);
+    expect(L.moveTask(done, "t-fridge", ME, tomorrow, NOW)).toBe(done);
+    expect(L.requestHandover(done, "t-fridge", ME, TOMAS, NOW)).toBe(done);
   });
 
   test("fulfilling one adds it to the member's contribution record", () => {
@@ -315,9 +364,48 @@ describe("repeating responsibilities", () => {
   test("a moved task is not made again for its old day", () => {
     const s = s0();
     const next = fromTemplate(s, "r-bins").find((t) => t.day > TODAY)!;
-    const moved = L.moveTask(s, next.id, ME, L.shiftDay(next.day, 1));
+    const moved = L.moveTask(s, next.id, ME, L.shiftDay(next.day, 1), NOW);
     const later = L.materialise(moved, L.shiftDay(TODAY, 2));
     expect(fromTemplate(later, "r-bins").filter((t) => t.day === next.day).length).toBe(0);
+    expect(task(later, next.id).scheduledDay).toBe(next.day);
+  });
+
+  test("there is never more than one task for a template and a scheduled day", () => {
+    let s = s0();
+    // Reopened, retried, days passing, and even the template's own cursor lost: still one each.
+    for (let i = 0; i < 12; i++) s = L.materialise(L.materialise(s, L.shiftDay(TODAY, i)), L.shiftDay(TODAY, i));
+    s = L.materialise({ ...s, templates: s.templates.map((t) => ({ ...t, through: undefined })) }, L.shiftDay(TODAY, 12));
+    const pairs = s.tasks.filter((t) => t.templateId).map((t) => `${t.templateId}|${t.scheduledDay}`);
+    expect(new Set(pairs).size).toBe(pairs.length);
+    expect(new Set(s.tasks.map((t) => t.id)).size).toBe(s.tasks.length);
+    // The same State and day always give the same result.
+    expect(L.materialise(s0(), L.shiftDay(TODAY, 5))).toEqual(L.materialise(s0(), L.shiftDay(TODAY, 5)));
+    expect(L.materialise(s, L.shiftDay(TODAY, 12))).toBe(s);
+  });
+
+  test("a template proposed to someone else makes nothing until they accept, and nothing if they decline", () => {
+    const s = s0();
+    const proposed = L.addTemplate(s, ME, { householdId: CALDER, title: "Wipe the hob", assigneeId: TOMAS, repeat: { kind: "daily" }, startDay: TODAY }, NOW);
+    const tpl = added(s.templates, proposed.templates)[0];
+    expect(tpl.status).toBe("proposed");
+    expect(fromTemplate(L.materialise(proposed, L.shiftDay(TODAY, 3)), tpl.id).length).toBe(0);
+    const declined = L.answerTemplate(proposed, tpl.id, TOMAS, false, NOW);
+    expect(fromTemplate(L.materialise(declined, L.shiftDay(TODAY, 9)), tpl.id).length).toBe(0);
+    const agreed = L.answerTemplate(proposed, tpl.id, TOMAS, true, NOW);
+    expect(fromTemplate(agreed, tpl.id).length).toBe(L.HORIZON + 1);
+    // My own is made the moment I create it.
+    const own = L.addTemplate(s, ME, { householdId: CALDER, title: "Open the post", assigneeId: ME, repeat: { kind: "daily" }, startDay: TODAY }, NOW);
+    expect(fromTemplate(own, added(s.templates, own.templates)[0].id).length).toBe(L.HORIZON + 1);
+  });
+
+  test("ending a template keeps everything already done", () => {
+    const s = s0();
+    const done = fromTemplate(s, "r-bins").filter((t) => t.doneAt).map((t) => t.id);
+    expect(done.length).toBeGreaterThan(0);
+    const ended = L.endTemplate(s, "r-bins", ME, NOW);
+    expect(done.every((id) => task(ended, id)?.doneAt)).toBe(true);
+    const later = L.materialise(ended, L.shiftDay(TODAY, 30));
+    expect(fromTemplate(later, "r-bins").filter((t) => t.day > TODAY && !t.doneAt).length).toBe(0);
   });
 
   test("ending one keeps what was done and stops what was ahead", () => {
@@ -560,7 +648,11 @@ describe("voluntary offers", () => {
     const both = L.resolveDispute(one, "o-5", TOMAS, NOW + 2);
     expect(L.offerState(offer(both, "o-5"))).toBe("settled");
     // The record still shows there was a disagreement.
-    expect(offer(both, "o-5")).toMatchObject({ disputedAt: NOW, resolvedAt: NOW + 2 });
+    expect(offer(both, "o-5").disputes).toEqual([
+      { id: expect.any(String), openedBy: ME, openedAt: NOW, reason: "notReceived", responses: [{ userId: ME, at: NOW + 1 }, { userId: TOMAS, at: NOW + 2 }], resolvedAt: NOW + 2 },
+    ]);
+    // Sorted, it cannot be reopened or re-answered by one side.
+    expect(L.resolveDispute(both, "o-5", ME, NOW + 3)).toBe(both);
   });
 
   test("an offer without a reward is settled when the task is done", () => {
@@ -582,12 +674,24 @@ describe("voluntary offers", () => {
     expect(L.answerRenegotiation(asked, "o-9", ME, true, NOW)).toBe(asked);
     expect(L.completeOffer(asked, "o-9", ME, NOW)).toBe(asked);
     const agreed = L.answerRenegotiation(asked, "o-9", BEA, true, NOW + 1);
-    expect(offer(agreed, "o-9")).toMatchObject({ deadline, renegotiation: undefined, renegotiatedAt: NOW + 1 });
+    expect(offer(agreed, "o-9")).toMatchObject({ deadline, renegotiatedAt: NOW + 1 });
+    // The request, with everything it asked for and how it was answered, is kept; so are the terms first accepted.
+    expect(offer(agreed, "o-9").negotiations).toEqual([
+      { id: expect.any(String), byId: ME, at: NOW, terms: { title: before.title, description: before.description, reward: before.reward, deadline }, decision: "accepted", responderId: BEA, decidedAt: NOW + 1 },
+    ]);
+    expect(offer(agreed, "o-9").acceptedTerms).toEqual({ title: before.title, description: before.description, reward: before.reward, deadline: before.deadline });
+    // The other party can ask too.
+    expect(L.offerState(offer(L.requestRenegotiation(s, "o-9", BEA, { ...before, reward: "You choose two films" }, NOW), "o-9"))).toBe("renegotiating");
+    // Nobody outside the agreement, admin or not, can ask for or answer a change.
+    expect(L.requestRenegotiation(s, "o-9", KOFI, { ...before, deadline }, NOW)).toBe(s);
+    expect(L.answerRenegotiation(asked, "o-9", TOMAS, true, NOW)).toBe(asked);
     expect(L.offerState(offer(agreed, "o-9"))).toBe("accepted");
     // Asking for the same terms is not a request.
     expect(L.requestRenegotiation(s, "o-9", ME, { ...before }, NOW)).toBe(s);
     // The person who asked can take the request back.
-    expect(L.offerState(offer(L.cancelRenegotiation(asked, "o-9", ME), "o-9"))).toBe("accepted");
+    expect(L.offerState(offer(L.cancelRenegotiation(asked, "o-9", ME, NOW + 1), "o-9"))).toBe("accepted");
+    expect(offer(L.cancelRenegotiation(asked, "o-9", ME, NOW + 1), "o-9").negotiations.at(-1)).toMatchObject({ decision: "withdrawn", decidedAt: NOW + 1 });
+    expect(L.cancelRenegotiation(asked, "o-9", BEA, NOW + 1)).toBe(asked);
   });
 
   test("a refused renegotiation is a disagreement, and the original terms stand", () => {
@@ -612,7 +716,7 @@ describe("voluntary offers", () => {
 
   test("once the task is done, only what is given in return can still be renegotiated", () => {
     const s = L.requestRenegotiation(s0(), "o-4", ME, { title: "Something easier", reward: "Two coffees" }, NOW);
-    expect(offer(s, "o-4").renegotiation).toMatchObject({ title: "Take my recycling run on Monday", reward: "Two coffees" });
+    expect(L.pendingNegotiation(offer(s, "o-4"))?.terms).toMatchObject({ title: "Take my recycling run on Monday", reward: "Two coffees" });
   });
 
   test("the example data shows every state", () => {
@@ -667,13 +771,78 @@ describe("promises", () => {
     expect(promise(refused, "c-2").due).toBe(promise(s, "c-2").due);
   });
 
-  test("another member can disagree that a promise was kept, and say when it is sorted", () => {
+  test("a disagreement about a promise is settled only when both sides agree how", () => {
     const s = s0();
+    // c-4 is Bea's, recorded as kept.
     expect(L.disputeCommitment(s, "c-4", BEA, NOW)).toBe(s);
     const disputed = L.disputeCommitment(s, "c-4", ME, NOW);
     expect(L.commitmentState(promise(disputed, "c-4"), TODAY)).toBe("disputed");
-    expect(L.settleCommitmentDispute(disputed, "c-4", BEA)).toBe(disputed);
-    expect(L.commitmentState(promise(L.settleCommitmentDispute(disputed, "c-4", ME), "c-4"), TODAY)).toBe("kept");
+    // Someone outside it cannot settle it.
+    expect(L.settleCommitmentDispute(disputed, "c-4", KOFI, "kept", NOW)).toBe(disputed);
+    // One side saying so is a suggestion, not a settlement.
+    const mine = L.settleCommitmentDispute(disputed, "c-4", ME, "missed", NOW + 1);
+    expect(L.commitmentState(promise(mine, "c-4"), TODAY)).toBe("disputed");
+    expect(L.settleCommitmentDispute(mine, "c-4", ME, "missed", NOW + 2)).toBe(mine);
+    // Bea suggests something else: still not settled.
+    const hers = L.settleCommitmentDispute(mine, "c-4", BEA, "kept", NOW + 3);
+    expect(L.commitmentState(promise(hers, "c-4"), TODAY)).toBe("disputed");
+    // I agree to hers: settled as kept.
+    const kept = L.settleCommitmentDispute(hers, "c-4", ME, "kept", NOW + 4);
+    expect(L.commitmentState(promise(kept, "c-4"), TODAY)).toBe("kept");
+    // Or Bea agrees to mine: recorded as missed, by agreement.
+    const missed = L.settleCommitmentDispute(mine, "c-4", BEA, "missed", NOW + 3);
+    expect(L.commitmentState(promise(missed, "c-4"), TODAY)).toBe("missed");
+    expect(promise(missed, "c-4")).toMatchObject({ missedAt: NOW + 3, keptAt: undefined });
+    expect(promise(kept, "c-4").events.slice(-4).map((e) => [e.kind, e.byId, e.outcome])).toEqual([
+      ["disputed", ME, undefined],
+      ["resolutionProposed", ME, "missed"],
+      ["resolutionProposed", BEA, "kept"],
+      ["resolved", ME, "kept"],
+    ]);
+  });
+
+  test("overdue is worked out from the date; missed is only ever recorded", () => {
+    const s = s0();
+    // c-1 is mine, due today. Weeks later nobody has touched it: overdue, never missed.
+    for (const days of [1, 7, 60]) {
+      const later = L.shiftDay(TODAY, days);
+      const synced = L.materialise(s, later);
+      expect(L.commitmentState(promise(synced, "c-1"), later)).toBe("overdue");
+      expect(promise(synced, "c-1").missedAt).toBeUndefined();
+    }
+    expect(L.commitmentState(promise(s, "c-1"), TODAY)).toBe("open");
+    // Only its owner can record that it did not happen.
+    expect(L.setCommitmentMissed(s, "c-1", TOMAS, true, NOW)).toBe(s);
+    expect(L.setCommitmentMissed(s, "c-1", BEA, true, NOW)).toBe(s);
+    const missed = L.setCommitmentMissed(s, "c-1", ME, true, NOW);
+    expect(L.commitmentState(promise(missed, "c-1"), L.shiftDay(TODAY, 3))).toBe("missed");
+    expect(promise(missed, "c-1").events.at(-1)).toEqual({ at: NOW, byId: ME, kind: "missed" });
+  });
+
+  test("every request to move a promise, and its answer, is kept in order", () => {
+    const s = s0();
+    const n = promise(s, "c-2").events.length;
+    const d1 = L.shiftDay(TODAY, 5);
+    const d2 = L.shiftDay(TODAY, 7);
+    let x = L.requestCommitmentChange(s, "c-2", ME, d1, NOW);
+    x = L.cancelCommitmentChange(x, "c-2", ME, NOW + 1);
+    x = L.requestCommitmentChange(x, "c-2", ME, d2, NOW + 2);
+    x = L.answerCommitmentChange(x, "c-2", KOFI, true, NOW + 3);
+    x = L.setCommitmentKept(x, "c-2", ME, true, NOW + 4);
+    expect(promise(x, "c-2").events.slice(n)).toEqual([
+      { at: NOW, byId: ME, kind: "newDayRequested", due: d1 },
+      { at: NOW + 1, byId: ME, kind: "requestWithdrawn", due: d1 },
+      { at: NOW + 2, byId: ME, kind: "newDayRequested", due: d2 },
+      { at: NOW + 3, byId: KOFI, kind: "newDayAgreed", due: d2 },
+      { at: NOW + 4, byId: ME, kind: "kept" },
+    ]);
+    const refused = L.answerCommitmentChange(L.requestCommitmentChange(s, "c-2", ME, d1, NOW), "c-2", KOFI, false, NOW + 1);
+    expect(promise(refused, "c-2").events.slice(-2).map((e) => e.kind)).toEqual(["newDayRefused", "disputed"]);
+  });
+
+  test("nothing in the data totals anyone's missed or overdue promises", () => {
+    const text = JSON.stringify(s0());
+    for (const word of ["missedCount", "failures", "strikes", "reliability", "unreliable", "score", "rating"]) expect(text.includes(word)).toBe(false);
   });
 });
 

@@ -15,6 +15,7 @@ import { isEmbeddedWeb, LovablePreviewSafeArea } from "../components/lovable-pre
 import { LovablePreviewTextSelection } from "../components/lovable-preview-text-selection";
 import { LovableSimulatorGuard } from "../components/lovable-simulator-guard";
 import { platformStackOptions } from "../components/native/stackOptions";
+import { Recovery } from "../components/hb/Recovery";
 import { OSBridge } from "../components/os/OSBridge";
 import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
@@ -135,6 +136,7 @@ export default function RootLayout() {
                     />
                   </Stack>
                 </ExpandHost>
+                <Recovery />
                 <ToastHost />
               </ThemeProvider>
             </LovableSimulatorGuard>

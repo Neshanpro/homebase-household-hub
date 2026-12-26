@@ -59,6 +59,11 @@ export default function Rota() {
     const { undo, changed } = act(fn);
     if (changed) toast.show({ message, action: { label: "Undo", onPress: undo } });
   };
+  // An answer given to someone else goes on the record as it is: it is not offered an Undo that would erase it.
+  const record = (message: string, fn: (x: State) => State, _firm?: boolean) => {
+    tick();
+    if (act(fn).changed) toast.show({ message });
+  };
   const add = (kind: string, params: Record<string, string> = {}) => router.push({ pathname: "/add", params: { kind, ...params } });
 
   const dayTasks = tasks
@@ -150,16 +155,22 @@ export default function Rota() {
     </View>
   );
 
+  const SETTLE = { kept: "kept", missed: "not having happened", open: "still open" } as const;
+
   const renderTask = (t: Task) => {
     const st = L.taskState(t, today);
     const isMine = t.assigneeId === me.id;
     const tpl = template(t.templateId);
     const rhythm = tpl ? repeatLabel(tpl.repeat, tpl.startDay) : undefined;
     const done = st === "done";
-    let note: string | undefined = rhythm;
+    const asked = L.pendingHandover(s, t.id);
+    // The last change that took effect, so a moved or handed-over task says where it came from.
+    const last = L.taskTrail(s, t.id).filter((c) => c.decision === "accepted").pop();
+    const came = last ? (last.kind === "move" ? `Moved from ${soft(nearDay(last.fromDay, today))}` : `Taken over from ${first(last.fromAssigneeId).replace("You", "you")}`) : undefined;
+    let note: string | undefined = [rhythm, came].filter(Boolean).join(" · ") || undefined;
     if (st === "suggested") note = isMine ? `${first(t.proposedBy)} suggests this for you` : `${first(t.proposedBy)} suggested it. Waiting for ${first(t.assigneeId).toLowerCase() === "you" ? "you" : first(t.assigneeId)}.`;
     else if (st === "declined") note = `${first(t.assigneeId)} can't take this one`;
-    else if (t.handover) note = t.handover.toId === me.id ? `${first(t.assigneeId)} asks you to take this over` : `${isMine ? "You've" : `${first(t.assigneeId)} has`} asked ${first(t.handover.toId).replace("You", "you")} to take it`;
+    else if (asked && !done) note = asked.toAssigneeId === me.id ? `${first(t.assigneeId)} asks you to take this over. It stays with ${first(t.assigneeId)} until you answer.` : `${isMine ? "You've" : `${first(t.assigneeId)} has`} asked ${first(asked.toAssigneeId).replace("You", "you")} to take it. Still ${isMine ? "yours" : `${first(t.assigneeId)}'s`} until then.`;
 
     return (
       <View style={readable} className={cn("min-h-[60px] flex-row items-center gap-inline py-stack pr-[8px]", isMine && st !== "suggested" ? "pl-[10px]" : "pl-margin")}>
@@ -196,14 +207,14 @@ export default function Rota() {
               />
             </View>
           ) : null}
-          {t.handover?.toId === me.id && !t.doneAt ? (
+          {asked?.toAssigneeId === me.id && !t.doneAt ? (
             <View className="pt-stack">
               <Answer
                 subject={t.title}
                 yes="Take it"
                 no="Not now"
-                onYes={() => change("It's yours now", (x) => L.answerHandover(x, t.id, me.id, true))}
-                onNo={() => change(`It stays with ${first(t.assigneeId)}`, (x) => L.answerHandover(x, t.id, me.id, false))}
+                onYes={() => record("It's yours now", (x) => L.answerHandover(x, t.id, me.id, true, Date.now()))}
+                onNo={() => record(`It stays with ${first(t.assigneeId)}`, (x) => L.answerHandover(x, t.id, me.id, false, Date.now()))}
               />
             </View>
           ) : null}
@@ -245,8 +256,8 @@ export default function Rota() {
               label="Change"
               actions={[
                 { label: "Move to another day", onPress: () => add("move", { id: t.id }) },
-                t.handover
-                  ? { label: "Stop asking", onPress: () => change("It stays yours", (x) => L.cancelHandover(x, t.id, me.id)) }
+                asked
+                  ? { label: "Stop asking", onPress: () => change("It stays yours", (x) => L.cancelHandover(x, t.id, me.id, Date.now())) }
                   : { label: "Ask someone to take it", onPress: () => add("handover", { id: t.id }) },
                 ...(!t.templateId && t.proposedBy === me.id ? [{ label: "Remove", destructive: true, onPress: () => change("Removed", (x) => L.withdrawTask(x, t.id, me.id)) }] : []),
               ]}
@@ -300,11 +311,17 @@ export default function Rota() {
     const st = L.commitmentState(p, today);
     const isMine = p.userId === me.id;
     const closed = st === "kept" || st === "missed";
+    // A disagreement is settled by the two people in it: the promise's owner and whoever disagreed.
+    const involved = isMine || p.disputedBy === me.id;
+    const settle = (outcome: "kept" | "missed" | "open") => {
+      const agreed = p.resolution && p.resolution.byId !== me.id && p.resolution.outcome === outcome;
+      record(agreed ? "Settled between you" : "Suggested. It applies when you both agree.", (x) => L.settleCommitmentDispute(x, p.id, me.id, outcome, Date.now()));
+    };
     const detail =
       st === "kept"
         ? `Kept ${soft(nearDay(L.dayKey(p.keptAt ?? 0), today))}`
         : st === "missed"
-          ? `Was for ${soft(nearDay(p.due, today))}`
+          ? `Was for ${soft(nearDay(p.due, today))}. Recorded ${soft(nearDay(L.dayKey(p.missedAt ?? 0), today))}.`
           : st === "renegotiation"
             ? `For ${soft(nearDay(p.due, today))}. Asks for ${soft(nearDay(p.renegotiation?.due ?? p.due, today))}.`
             : st === "renegotiated"
@@ -337,16 +354,30 @@ export default function Rota() {
                 subject={p.text}
                 yes="That's fine"
                 no="I don't agree"
-                onYes={() => change("Moved", (x) => L.answerCommitmentChange(x, p.id, me.id, true, Date.now()))}
-                onNo={() => change("Marked as not agreed", (x) => L.answerCommitmentChange(x, p.id, me.id, false, Date.now()))}
+                onYes={() => record("Moved", (x) => L.answerCommitmentChange(x, p.id, me.id, true, Date.now()))}
+                onNo={() => record("Marked as not agreed", (x) => L.answerCommitmentChange(x, p.id, me.id, false, Date.now()))}
               />
             </View>
           ) : null}
-          {st === "disputed" && p.disputedBy === me.id ? (
-            <View className="flex-row pt-stack">
-              <Button variant="tinted" accessibilityLabel={`It's sorted: ${p.text}`} onPress={() => change("Sorted", (x) => L.settleCommitmentDispute(x, p.id, me.id))}>
-                It's sorted
-              </Button>
+          {st === "disputed" && p.resolution ? (
+            <Text className="text-[13px] leading-[18px] text-label">
+              {p.resolution.byId === me.id ? "You suggest" : `${first(p.resolution.byId)} suggests`} recording it as {SETTLE[p.resolution.outcome]}.{" "}
+              {p.resolution.byId === me.id ? `Waiting for ${first(isMine ? (p.disputedBy ?? "") : p.userId)}.` : involved ? "It applies if you agree." : ""}
+            </Text>
+          ) : null}
+          {st === "disputed" && involved ? (
+            <View className="flex-row flex-wrap items-center gap-stack pt-stack">
+              {p.resolution && p.resolution.byId !== me.id ? (
+                <Button variant="tinted" accessibilityLabel={`Agree: ${p.text}`} onPress={() => settle(p.resolution!.outcome)}>
+                  Agree
+                </Button>
+              ) : null}
+              <MenuButton
+                label={p.resolution ? "Suggest something else" : "Suggest how to settle it"}
+                actions={(["kept", "missed", "open"] as const)
+                  .filter((o) => o !== p.resolution?.outcome)
+                  .map((o) => ({ label: `Record it as ${SETTLE[o]}`, onPress: () => settle(o) }))}
+              />
             </View>
           ) : null}
         </View>
@@ -359,7 +390,7 @@ export default function Rota() {
                   ? [{ label: "It's still on", onPress: () => change("Open again", (x) => L.setCommitmentMissed(x, p.id, me.id, false, Date.now())) }]
                   : [
                       p.renegotiation
-                        ? { label: "Stop asking for a new day", onPress: () => change("Request taken back", (x) => L.cancelCommitmentChange(x, p.id, me.id)) }
+                        ? { label: "Stop asking for a new day", onPress: () => change("Request taken back", (x) => L.cancelCommitmentChange(x, p.id, me.id, Date.now())) }
                         : { label: "Ask for a new day", onPress: () => add("newday", { id: p.id }) },
                       { label: "It didn't happen", onPress: () => change("Recorded as missed", (x) => L.setCommitmentMissed(x, p.id, me.id, true, Date.now())) },
                     ]
@@ -368,7 +399,7 @@ export default function Rota() {
           </View>
         ) : !isMine && st === "kept" ? (
           <View className="pr-[12px]">
-            <MenuButton label="More" actions={[{ label: "I don't agree it was kept", onPress: () => change("Marked as disputed", (x) => L.disputeCommitment(x, p.id, me.id, Date.now())) }]} />
+            <MenuButton label="More" actions={[{ label: "I don't agree it was kept", onPress: () => record("Marked as disputed", (x) => L.disputeCommitment(x, p.id, me.id, Date.now())) }]} />
           </View>
         ) : null}
       </View>

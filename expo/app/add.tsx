@@ -126,7 +126,7 @@ export default function Add() {
       case "newday":
         return done(others.length ? "Asked. It moves when someone agrees." : "Moved", (x) => L.requestCommitmentChange(x, params.id ?? "", me.id, day, now), "Pick a different day.");
       case "move":
-        return done("Moved", (x) => L.moveTask(x, params.id ?? "", me.id, day), "Pick a different day.");
+        return done("Moved", (x) => L.moveTask(x, params.id ?? "", me.id, day, now), "Pick a different day.");
       case "handover":
         return done(`Asked ${whoName}. It stays yours until they accept.`, (x) => L.requestHandover(x, params.id ?? "", me.id, who, now), "Choose who to ask.");
       case "thanks":

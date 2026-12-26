@@ -86,12 +86,35 @@ export interface Task {
   proposedBy: string;
   /** The repeating responsibility this task came from, if any. */
   templateId?: string;
-  /** The assignee asked this member to take it over; nothing changes until they accept. */
-  handover?: { toId: string; at: number };
+  /** The day the template scheduled it for. With `templateId` it identifies the task: one per template and day, ever. */
+  scheduledDay?: string;
   /** Set when the assignee fulfils it: a done task is that member's contribution record. */
   doneAt?: number;
   /** Members who showed appreciation for the finished contribution. */
   appreciatedBy?: string[];
+}
+
+/**
+ * One request to change a task: hand it to someone else, or move its day. Records are only ever added and
+ * answered, never edited or removed, so who was responsible when, and who agreed to what, stays on the record.
+ */
+export interface TaskChange {
+  id: string;
+  householdId: string;
+  taskId: string;
+  kind: "handover" | "move";
+  requesterId: string;
+  /** Who held the task, and its day, when the request was made. */
+  fromAssigneeId: string;
+  fromDay: string;
+  /** What was asked for. A handover keeps the day; a move keeps the assignee. */
+  toAssigneeId: string;
+  toDay: string;
+  requestedAt: number;
+  /** Unanswered, nothing has changed: the task is still with `fromAssigneeId` on `fromDay`. */
+  decision?: "accepted" | "declined" | "withdrawn";
+  responderId?: string;
+  decidedAt?: number;
 }
 
 export interface OfferTerms {
@@ -104,6 +127,33 @@ export interface OfferTerms {
   deadline?: string;
 }
 
+/** One request to change agreed terms, and how the other party answered. Added to, never edited away. */
+export interface OfferNegotiation {
+  id: string;
+  byId: string;
+  at: number;
+  /** The terms asked for. */
+  terms: OfferTerms;
+  /** A request to call the agreement off rather than change it. */
+  release?: boolean;
+  decision?: "accepted" | "declined" | "withdrawn";
+  responderId?: string;
+  decidedAt?: number;
+}
+
+/** A disagreement between the two parties, with each one's statement that it is sorted. */
+export interface OfferDispute {
+  id: string;
+  openedBy: string;
+  openedAt: number;
+  reason: "notReceived" | "changeRefused";
+  /** The refused request, when that is what opened it. */
+  negotiationId?: string;
+  /** Each party's "it's sorted", with when they said it. Both are needed. */
+  responses: { userId: string; at: number }[];
+  resolvedAt?: number;
+}
+
 export interface Offer extends OfferTerms {
   id: string;
   householdId: string;
@@ -113,6 +163,8 @@ export interface Offer extends OfferTerms {
   /** Who accepted. From here the task and the reward are agreed terms, changed only by both. */
   takenBy?: string;
   takenAt?: number;
+  /** The terms exactly as they were when accepted, kept whatever is renegotiated later. */
+  acceptedTerms?: OfferTerms;
   /** When the person who accepted finished the task. */
   doneAt?: number;
   /** When the person who offered said the reward was delivered. */
@@ -121,14 +173,22 @@ export interface Offer extends OfferTerms {
   receivedAt?: number;
   /** When the person who did the task said they had not received it. */
   receiptRefusedAt?: number;
-  /** One party asks to change the agreed terms, or to call the agreement off (`release`). */
-  renegotiation?: OfferTerms & { byId: string; at: number; release?: boolean };
+  /** Every request to change the agreed terms, oldest first. The one without a decision is pending. */
+  negotiations: OfferNegotiation[];
   renegotiatedAt?: number;
-  /** The parties disagree. Open while later than `resolvedAt`. */
-  disputedAt?: number;
-  /** Parties who have said the disagreement is sorted; both are needed. */
-  resolvedBy?: string[];
-  resolvedAt?: number;
+  /** Every disagreement, oldest first. The one without `resolvedAt` is open. */
+  disputes: OfferDispute[];
+}
+
+/** One thing that happened to a promise. The list is only ever added to. */
+export interface CommitmentEvent {
+  at: number;
+  byId: string;
+  kind: "newDayRequested" | "newDayAgreed" | "newDayRefused" | "requestWithdrawn" | "kept" | "keptUndone" | "missed" | "missedUndone" | "disputed" | "resolutionProposed" | "resolved";
+  /** The day involved, for new-day events. */
+  due?: string;
+  /** How a disagreement was, or is proposed to be, settled. */
+  outcome?: "kept" | "missed" | "open";
 }
 
 export interface Commitment {
@@ -140,7 +200,7 @@ export interface Commitment {
   due: string;
   createdAt: number;
   keptAt?: number;
-  /** The owner said it did not happen. */
+  /** A recorded outcome, never automatic: the owner said it did not happen, or both sides of a disagreement settled on that. */
   missedAt?: number;
   /** The owner asks for a new day; another member agrees or not. */
   renegotiation?: { due: string; at: number };
@@ -150,6 +210,10 @@ export interface Commitment {
   /** Another member does not agree with how this stands. */
   disputedAt?: number;
   disputedBy?: string;
+  /** How one side proposes to settle the disagreement; it applies only when the other side agrees to the same. */
+  resolution?: { outcome: "kept" | "missed" | "open"; byId: string; at: number };
+  /** Everything that has happened to this promise, oldest first. */
+  events: CommitmentEvent[];
 }
 
 export interface Thanks {
@@ -199,7 +263,7 @@ export interface Agreement {
 }
 
 export interface State {
-  v: 2;
+  v: 3;
   meId: string;
   activeHouseholdId: string | null;
   users: User[];
@@ -207,6 +271,8 @@ export interface State {
   memberships: Membership[];
   templates: Template[];
   tasks: Task[];
+  /** Append-only record of handover and move requests. */
+  taskChanges: TaskChange[];
   offers: Offer[];
   commitments: Commitment[];
   thanks: Thanks[];

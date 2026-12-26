@@ -86,6 +86,11 @@ export default function Today() {
     toast.show({ message, action: { label: "Undo", onPress: undo } });
   };
 
+  // An answer given to someone else goes on the record as it is: it is not offered an Undo that would erase it.
+  const record = (message: string, fn: (x: State) => State, _firm?: boolean) => {
+    tick();
+    if (act(fn).changed) toast.show({ message });
+  };
   const empty = todays.length === 0 && promises.length === 0 && open.length === 0 && waiting.length === 0 && coming.length === 0 && !thanks;
 
   return (
@@ -173,8 +178,8 @@ export default function Today() {
                         subject={w.task.title}
                         yes="Take it"
                         no="Not now"
-                        onYes={() => change("It's yours now", (x) => L.answerHandover(x, w.task.id, me.id, true))}
-                        onNo={() => change(`It stays with ${first(w.task.assigneeId)}`, (x) => L.answerHandover(x, w.task.id, me.id, false))}
+                        onYes={() => record("It's yours now", (x) => L.answerHandover(x, w.task.id, me.id, true, Date.now()))}
+                        onNo={() => record(`It stays with ${first(w.task.assigneeId)}`, (x) => L.answerHandover(x, w.task.id, me.id, false, Date.now()))}
                       />
                     </Ask>
                   ) : w.kind === "template" ? (
@@ -201,8 +206,8 @@ export default function Today() {
                         subject={w.commitment.text}
                         yes="That's fine"
                         no="I don't agree"
-                        onYes={() => change("Moved", (x) => L.answerCommitmentChange(x, w.commitment.id, me.id, true, Date.now()))}
-                        onNo={() => change("Marked as not agreed", (x) => L.answerCommitmentChange(x, w.commitment.id, me.id, false, Date.now()))}
+                        onYes={() => record("Moved", (x) => L.answerCommitmentChange(x, w.commitment.id, me.id, true, Date.now()))}
+                        onNo={() => record("Marked as not agreed", (x) => L.answerCommitmentChange(x, w.commitment.id, me.id, false, Date.now()))}
                       />
                     </Ask>
                   ) : w.kind === "proposal" ? (
@@ -219,7 +224,7 @@ export default function Today() {
                       user={user(w.offer.fromId === me.id ? (w.offer.takenBy ?? me.id) : w.offer.fromId)}
                       detail={
                         w.kind === "terms"
-                          ? `${first(w.offer.renegotiation?.byId ?? w.offer.fromId)} asks to change what you agreed`
+                          ? `${first(L.pendingNegotiation(w.offer)?.byId ?? w.offer.fromId)} asks to change what you agreed`
                           : w.kind === "reward"
                             ? `${first(w.offer.takenBy ?? me.id)} did the task. Your part: ${w.offer.reward}`
                             : w.kind === "receipt"
