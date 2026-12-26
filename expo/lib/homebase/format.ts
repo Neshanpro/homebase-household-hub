@@ -1,5 +1,5 @@
 import { dayKey, keyToDate, shiftDay } from "./logic";
-import type { Household } from "./types";
+import type { Availability, Household, Repeat } from "./types";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -49,3 +49,21 @@ export function monthYear(at: number): string {
 
 export const houseLabel = (h: Household) => `${h.number} ${h.name}`;
 export const firstName = (name: string) => name.split(" ")[0];
+
+const list = (parts: string[]) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`);
+
+/** "Every day", "Every Thursday", "Every Tue and Fri", "Every 2 weeks". `startDay` gives a weekly rhythm its weekday. */
+export function repeatLabel(r: Repeat, startDay: string): string {
+  if (r.kind === "daily") return "Every day";
+  if (r.kind === "weekly") return `Every ${weekdayName(startDay)}`;
+  if (r.kind === "weekdays") {
+    if (r.weekdays.length === 7) return "Every day";
+    const days = [...r.weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+    return `Every ${list(days.map((d) => (days.length === 1 ? WEEKDAYS[d] : WEEKDAYS[d].slice(0, 3))))}`;
+  }
+  if (r.every === 1) return r.unit === "week" ? `Every ${weekdayName(startDay)}` : "Every day";
+  return r.unit === "week" ? `Every ${r.every} weeks, ${weekdayName(startDay)}s` : `Every ${r.every} days`;
+}
+
+export const availabilityLabel: Record<Availability, string> = { limited: "Limited availability", usual: "Usual availability", more: "More availability" };
+export const weekdayShort = (weekday: number) => WEEKDAYS[weekday].slice(0, 3);

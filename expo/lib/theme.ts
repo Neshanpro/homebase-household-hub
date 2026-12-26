@@ -11,50 +11,56 @@ export const space = { inline: 4, stack: 8, item: 12, inset: 16, margin: 20, gro
 export const hairline = StyleSheet.hairlineWidth;
 
 // Hex mirror of the RGB channels in global.css — change a token in both places.
+// `mutedForeground` is for secondary text at 15 pt and up; `label` is its deeper twin for 13 pt text.
+// `coral` is a fill with `coralForeground` on it; `coralInk` is coral for marks and icons on the ground.
 export const palette = {
   light: {
-    background: "#f7f4ef",
-    foreground: "#211e1a",
-    card: "#fffdfa",
-    cardForeground: "#211e1a",
-    primary: "#345847",
+    background: "#f4f5f8",
+    foreground: "#202638",
+    card: "#ffffff",
+    cardForeground: "#202638",
+    primary: "#253b72",
     primaryForeground: "#ffffff",
-    secondary: "#ece7df",
-    secondaryForeground: "#211e1a",
-    muted: "#ece7df",
-    mutedForeground: "#686056",
-    destructive: "#a83226",
+    accent: "#506bdd",
+    accentForeground: "#ffffff",
+    secondary: "#e9ecf2",
+    secondaryForeground: "#202638",
+    muted: "#e9ecf2",
+    mutedForeground: "#718096",
+    label: "#58657c",
+    destructive: "#b94c4c",
     destructiveForeground: "#ffffff",
-    border: "#e2dcd2",
-    input: "#ece7df",
-    door: "#2c4e40",
-    doorForeground: "#ffffff",
-    doorMuted: "#c6d5cb",
-    clay: "#964e30",
-    tile: "#cd8a68",
-    tileForeground: "#341c12",
+    border: "#e4e8ef",
+    input: "#ffffff",
+    coral: "#f0a184",
+    coralForeground: "#4a2416",
+    coralInk: "#be603e",
+    success: "#2f806a",
+    warning: "#b5793e",
   },
   dark: {
-    background: "#181613",
-    foreground: "#f0ece5",
-    card: "#221f1b",
-    cardForeground: "#f0ece5",
-    primary: "#96c4aa",
-    primaryForeground: "#101e17",
-    secondary: "#2c2823",
-    secondaryForeground: "#f0ece5",
-    muted: "#2c2823",
-    mutedForeground: "#a8a094",
-    destructive: "#f2857c",
-    destructiveForeground: "#2b0a07",
-    border: "#342f29",
-    input: "#2c2823",
-    door: "#243e33",
-    doorForeground: "#ffffff",
-    doorMuted: "#b6c8bd",
-    clay: "#e0a080",
-    tile: "#cd8a68",
-    tileForeground: "#341c12",
+    background: "#11141e",
+    foreground: "#e8ebf3",
+    card: "#1a1e2b",
+    cardForeground: "#e8ebf3",
+    primary: "#b0c1f6",
+    primaryForeground: "#131f47",
+    accent: "#8fa3f0",
+    accentForeground: "#10183a",
+    secondary: "#242939",
+    secondaryForeground: "#e8ebf3",
+    muted: "#242939",
+    mutedForeground: "#97a3b8",
+    label: "#a7b1c4",
+    destructive: "#e58a8a",
+    destructiveForeground: "#3a0e0e",
+    border: "#2b3142",
+    input: "#1a1e2b",
+    coral: "#f0a184",
+    coralForeground: "#4a2416",
+    coralInk: "#f0a184",
+    success: "#6cc2a8",
+    warning: "#d9a268",
   },
 } as const;
 
@@ -101,13 +107,11 @@ export const navigationThemes: Record<ColorScheme, Theme> = {
   dark: navigationTheme("dark", DarkTheme),
 };
 
-// The display face (a house-number plate's sturdy round numerals); reading text stays the system face.
+// The display face, for headings and numerals; reading text stays the system face.
 export const display = { semibold: "Gabarito_600SemiBold", bold: "Gabarito_700Bold", heavy: "Gabarito_800ExtraBold" } as const;
 
-/** Depth for a surface that floats or holds the main thing: a faint ring and a low, close shadow of the ink. */
+/** The edge of a panel that holds one object (an offer, a proposal): a hairline of the ink, no shadow. */
 export function useDepth() {
   const dark = useAppColorScheme() === "dark";
-  return dark
-    ? { borderWidth: hairline, borderColor: "rgba(255,255,255,0.10)" }
-    : { borderWidth: hairline, borderColor: "rgba(33,30,26,0.06)", boxShadow: "0 1px 2px rgba(33,30,26,0.04), 0 8px 24px rgba(33,30,26,0.06)" };
+  return { borderWidth: hairline, borderColor: dark ? "rgba(255,255,255,0.10)" : "rgba(32,38,56,0.10)" };
 }

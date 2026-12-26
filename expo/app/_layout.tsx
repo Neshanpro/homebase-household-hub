@@ -60,10 +60,15 @@ const addTitles: Record<string, string> = {
   offer: "New offer",
   promise: "New promise",
   thanks: "Say thanks",
-  clause: "Add to the agreement",
+  clause: "Propose for the agreement",
   join: "Join a household",
   household: "Start a household",
   rename: "Name and number",
+  terms: "Change the terms",
+  availability: "Your availability",
+  move: "Move to another day",
+  handover: "Ask someone to take it",
+  newday: "Ask for a new day",
 };
 
 export default function RootLayout() {
@@ -113,14 +118,17 @@ export default function RootLayout() {
                   >
                     <Stack.Screen name="(tabs)" />
                     <Stack.Screen name="member/[id]" options={{ headerShown: true, title: "" }} />
-                    <Stack.Screen name="admin" options={{ headerShown: true, title: "Household admin" }} />
+                    <Stack.Screen name="admin" options={{ headerShown: true, title: "Household settings" }} />
+                    <Stack.Screen name="offer/[id]" options={{ headerShown: true, title: "Offer" }} />
+                    <Stack.Screen name="proposal/[id]" options={{ headerShown: true, title: "Proposal" }} />
+                    <Stack.Screen name="versions" options={{ headerShown: true, title: "Agreement history" }} />
                     <Stack.Screen name="households" options={{ headerShown: true, title: "Your households" }} />
                     <Stack.Screen
                       name="add"
                       options={({ route }) => ({
                         headerShown: true,
                         presentation: "formSheet",
-                        sheetAllowedDetents: [0.8],
+                        sheetAllowedDetents: [0.9],
                         sheetGrabberVisible: true,
                         title: addTitles[(route.params as { kind?: string } | undefined)?.kind ?? ""] ?? "New",
                       })}

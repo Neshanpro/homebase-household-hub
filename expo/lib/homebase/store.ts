@@ -7,7 +7,7 @@ import type { State } from "./types";
 
 // Example data kept on this phone only. A backend replaces this file: screens read through the hooks
 // below and change things through `act`, so nothing else knows where the data lives.
-const KEY = "homebase.state.v3";
+const KEY = "homebase.state.v4";
 
 let state: State = seed();
 const listeners = new Set<() => void>();
@@ -23,9 +23,10 @@ AsyncStorage.getItem(KEY)
   .then((raw) => {
     if (!raw) return;
     const saved = JSON.parse(raw) as State;
-    if (saved?.v === 1 && Array.isArray(saved.tasks)) {
+    if (saved?.v === 2 && Array.isArray(saved.tasks) && Array.isArray(saved.templates)) {
       state = saved;
       for (const notify of listeners) notify();
+      syncDay(logic.dayKey(Date.now()));
     }
   })
   .catch(() => {});
@@ -55,6 +56,14 @@ export function act(change: (s: State) => State): { changed: boolean; undo: () =
   const next = change(state);
   set(next);
   return { changed: next !== before, undo: () => set(before) };
+}
+
+/**
+ * Makes the dated tasks that repeating responsibilities are due. Called when saved data loads and when the day
+ * changes; it adds only what is new, so it is safe to call again.
+ */
+export function syncDay(today: string) {
+  set(logic.materialise(state, today));
 }
 
 export function restoreExamples() {

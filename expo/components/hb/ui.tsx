@@ -2,12 +2,12 @@ import { router, Stack } from "expo-router";
 import { type SFSymbol, SymbolView } from "expo-symbols";
 import type { ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
-import Svg, { Polygon } from "react-native-svg";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { EmptyState, platformStackOptions } from "@/components/native";
+import { Button } from "@/components/ui/Button";
 import { symbolProps } from "@/lib/symbols";
-import { display, palette, space, useThemeColors } from "@/lib/theme";
+import { display, palette, radius, space, useDepth, useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import type { User } from "@/lib/homebase/types";
 
@@ -30,20 +30,16 @@ export function Avatar({ user, size = 36 }: { user: User; size?: number }) {
   );
 }
 
-/** The house-number plate: a fired-clay tile in the shape of a house, carrying what is on the door. */
+/** The household's number, as on the door: ink navy with the numerals in the display face. */
 export function Plate({ number, size = 48 }: { number: string; size?: number }) {
-  const c = useThemeColors();
   const short = number.length <= 2;
   return (
-    <View accessibilityLabel={`Number ${number}`} style={{ width: size, height: size, alignItems: "center", justifyContent: "flex-end" }}>
-      <Svg width={size} height={size} viewBox="0 0 48 48" style={{ position: "absolute", top: 0, left: 0 }}>
-        <Polygon points="24,5 43,19 43,43 5,43 5,19" fill={c.tile} stroke={c.tile} strokeWidth={6} strokeLinejoin="round" />
-      </Svg>
-      <Text
-        allowFontScaling={false}
-        numberOfLines={1}
-        style={{ fontFamily: display.heavy, fontSize: size * (short ? 0.42 : 0.3), lineHeight: size * 0.52, marginBottom: size * 0.1, color: c.tileForeground }}
-      >
+    <View
+      accessibilityLabel={`Number ${number}`}
+      className="items-center justify-center bg-primary"
+      style={{ width: size, height: size, borderRadius: Math.round(size * 0.24) }}
+    >
+      <Text allowFontScaling={false} numberOfLines={1} className="text-primary-foreground" style={{ fontFamily: display.heavy, fontSize: size * (short ? 0.44 : 0.32), lineHeight: size * 0.56 }}>
         {number}
       </Text>
     </View>
@@ -52,7 +48,7 @@ export function Plate({ number, size = 48 }: { number: string; size?: number }) 
 
 export function SectionTitle({ children, action, className }: { children: string; action?: ReactNode; className?: string }) {
   return (
-    <View className={cn("mb-stack mt-group min-h-[44px] flex-row items-center px-margin", className)}>
+    <View className={cn("mb-inline mt-group min-h-[44px] flex-row items-center px-margin", className)}>
       <Text accessibilityRole="header" className="flex-1 font-display text-[22px] leading-[28px] text-foreground">
         {children}
       </Text>
@@ -61,7 +57,58 @@ export function SectionTitle({ children, action, className }: { children: string
   );
 }
 
-/** A round tick box, 44 pt to the touch. */
+/** The sentence that opens a screen: where things stand, in the display face. */
+export function Lede({ children, detail }: { children: string; detail?: string }) {
+  return (
+    <View className="gap-inline px-margin pb-inset pt-stack">
+      <Text accessibilityRole="header" className="font-display text-[22px] leading-[28px] text-primary">
+        {children}
+      </Text>
+      {detail ? <Text className="text-[15px] leading-[21px] text-muted-foreground">{detail}</Text> : null}
+    </View>
+  );
+}
+
+export type Tone = "neutral" | "accent" | "success" | "warning" | "coral";
+
+/** Where something stands: a small mark and a word. Coral is kept for "waiting for you" and appreciation. */
+export function Status({ tone = "neutral", children }: { tone?: Tone; children: string }) {
+  const c = useThemeColors();
+  const color = { neutral: c.mutedForeground, accent: c.accent, success: c.success, warning: c.warning, coral: c.coralInk }[tone];
+  return (
+    <View className="flex-row items-center gap-[6px]">
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+      <Text className="text-[13px] font-semibold leading-[18px] text-label">{children}</Text>
+    </View>
+  );
+}
+
+/** A surface for one object: an offer, a proposal. Sections of a screen sit on the ground, not in one of these. */
+export function Panel({ children, className, onPress, label }: { children: ReactNode; className?: string; onPress?: () => void; label?: string }) {
+  const depth = useDepth();
+  if (!onPress) return <View className={cn("rounded-card bg-card p-inset", className)} style={depth}>{children}</View>;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} className={cn("rounded-card bg-card p-inset active:bg-secondary", className)} style={depth}>
+      {children}
+    </Pressable>
+  );
+}
+
+/** Two answers to a request, side by side: the agreeing one first. */
+export function Answer({ yes, no, onYes, onNo, subject }: { yes: string; no: string; onYes: () => void; onNo: () => void; subject: string }) {
+  return (
+    <View className="flex-row gap-stack">
+      <Button accessibilityLabel={`${yes}: ${subject}`} onPress={onYes}>
+        {yes}
+      </Button>
+      <Button variant="quiet" accessibilityLabel={`${no}: ${subject}`} onPress={onNo}>
+        {no}
+      </Button>
+    </View>
+  );
+}
+
+/** A tick box, 44 pt to the touch. */
 export function Check({ done, onPress, label }: { done: boolean; onPress: () => void; label: string }) {
   const c = useThemeColors();
   return (
@@ -74,7 +121,7 @@ export function Check({ done, onPress, label }: { done: boolean; onPress: () => 
       className="h-[44px] w-[44px] items-center justify-center active:opacity-60"
     >
       <View
-        style={{ width: 26, height: 26, borderRadius: 13, borderWidth: done ? 0 : 2, borderColor: c.mutedForeground, backgroundColor: done ? c.primary : "transparent", alignItems: "center", justifyContent: "center" }}
+        style={{ width: 24, height: 24, borderRadius: 7, borderWidth: done ? 0 : 1.5, borderColor: c.mutedForeground, backgroundColor: done ? c.primary : "transparent", alignItems: "center", justifyContent: "center" }}
       >
         {done ? <Icon name="checkmark" size={16} color={c.primaryForeground} /> : null}
       </View>
@@ -84,7 +131,7 @@ export function Check({ done, onPress, label }: { done: boolean; onPress: () => 
 
 /** A hairline between two touching rows, from the text edge to the trailing edge. */
 export function Line({ inset = space.margin }: { inset?: number }) {
-  return <View className="h-hairline bg-border" style={{ marginLeft: inset }} />;
+  return <View className="h-hairline bg-foreground/[0.12]" style={{ marginLeft: inset }} />;
 }
 
 /** A row that opens something. */
@@ -92,7 +139,7 @@ export function NavRow({ icon, label, detail, onPress }: { icon: string; label: 
   const c = useThemeColors();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} className="min-h-[56px] flex-row items-center gap-item px-margin active:bg-secondary">
-      <Icon name={icon} size={24} color={c.primary} />
+      <Icon name={icon} size={22} color={c.primary} />
       <Text className="flex-1 text-[17px] leading-[22px] text-foreground">{label}</Text>
       {detail ? <Text className="text-[15px] text-muted-foreground">{detail}</Text> : null}
       <Icon name="chevron.right" size={20} />
@@ -112,8 +159,32 @@ export function Appreciate({ on, onPress, label }: { on: boolean; onPress: () =>
       onPress={onPress}
       className="h-[44px] w-[44px] items-center justify-center active:opacity-60"
     >
-      <Icon name={on ? "heart.fill" : "heart"} size={24} color={on ? c.clay : c.mutedForeground} />
+      <Icon name={on ? "heart.fill" : "heart"} size={22} color={on ? c.coralInk : c.mutedForeground} />
     </Pressable>
+  );
+}
+
+/** One choice out of a few, as a row of equal segments with square-ish corners (not pills). */
+export function Choice<T extends string | number>({ options, value, onChange, label }: { options: { label: string; value: T }[]; value: T; onChange: (v: T) => void; label: string }) {
+  return (
+    <View className="flex-row flex-wrap gap-stack" accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={String(o.value)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            aria-checked={on}
+            onPress={() => onChange(o.value)}
+            className={cn("min-h-[44px] min-w-[44px] items-center justify-center rounded-control border-hairline px-[14px] active:opacity-70", on ? "border-primary bg-primary" : "border-foreground/20 bg-card")}
+            style={{ borderRadius: radius.control }}
+          >
+            <Text className={cn("text-[15px] leading-[20px]", on ? "font-semibold text-primary-foreground" : "text-foreground")}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -134,8 +205,8 @@ export function TabStack({ title }: { title: string }) {
         headerShadowVisible: false,
         title,
         headerStyle: Platform.OS === "web" ? { backgroundColor: c.background } : undefined,
-        headerTitleStyle: { fontFamily: display.bold, color: c.foreground },
-        headerLargeTitleStyle: { fontFamily: display.bold, color: c.foreground },
+        headerTitleStyle: { fontFamily: display.bold, color: c.primary },
+        headerLargeTitleStyle: { fontFamily: display.heavy, color: c.primary },
         contentStyle: { backgroundColor: c.background },
       }}
     />
@@ -147,6 +218,7 @@ export function NoHouse() {
   return (
     <View className="flex-1 bg-background">
       <EmptyState
+        systemImage="house"
         title="You're not in a household"
         description="Your account is still here. Join a home with its code, or start a new one."
         action={{ label: "Find a household", onPress: () => router.push("/households") }}
