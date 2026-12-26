@@ -49,7 +49,7 @@ export default function Admin() {
 
       <SectionTitle>Invite code</SectionTitle>
       <View className="flex-row items-center gap-item px-margin">
-        <Text selectable className="flex-1" style={{ fontFamily: display.heavy, fontSize: 34, lineHeight: 42, letterSpacing: 2, color: c.foreground }}>
+        <Text selectable className="flex-1" style={{ fontFamily: display.heavy, fontSize: 28, lineHeight: 34, letterSpacing: 2, color: c.foreground }}>
           {household.inviteCode}
         </Text>
         {admin ? (
@@ -79,7 +79,7 @@ export default function Admin() {
               <View className="flex-1">
                 <Text className="text-[17px] leading-[22px] text-foreground">{isMe ? `${user.name} (you)` : user.name}</Text>
                 <Text className="text-[13px] leading-[18px] text-label">
-                  {isAdmin ? "Admin" : "Member"} · since {monthYear(membership.joinedAt)}
+                  {isAdmin ? "Admin" : "Member"} since {monthYear(membership.joinedAt)}
                 </Text>
               </View>
               {admin && !(isMe && lastAdmin) ? (

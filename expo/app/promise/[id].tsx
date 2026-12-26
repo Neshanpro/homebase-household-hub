@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Avatar, Eyebrow, Fact, Line, SectionTitle, Status, Timeline } from "@/components/hb/ui";
+import { Avatar, Fact, Line, Note, SectionTitle, Status, Timeline } from "@/components/hb/ui";
 import { EmptyState } from "@/components/native";
 import { firstName, longDate, shortDay } from "@/lib/homebase/format";
 import { commitmentHistory } from "@/lib/homebase/history";
@@ -36,10 +36,10 @@ export default function PromiseScreen() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingBottom: insets.bottom + 32 }]}>
       <View className="gap-item px-margin pt-inset">
-        <Status tone={PROMISE_STATE[st].tone}>{PROMISE_STATE[st].label}</Status>
         <Text accessibilityRole="header" className="font-display-heavy text-[28px] leading-[34px] text-primary">
           {p.text}
         </Text>
+        <Status tone={PROMISE_STATE[st].tone}>{PROMISE_STATE[st].label}</Status>
         <View className="flex-row items-center gap-stack">
           <Avatar user={owner} size={28} />
           <Text className="flex-1 text-[15px] leading-[20px] text-foreground">{p.userId === me.id ? "Your promise to the house" : `${firstName(owner.name)}'s promise to the house`}</Text>
@@ -67,7 +67,7 @@ export default function PromiseScreen() {
       ) : null}
 
       <SectionTitle>History</SectionTitle>
-      <Eyebrow className="px-margin pb-item">Oldest first. Nothing here can be edited.</Eyebrow>
+      <Note>Oldest first. Nothing here can be edited.</Note>
       <Timeline entries={history} />
     </ScrollView>
   );

@@ -62,7 +62,6 @@ export default function ProposalScreen() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingBottom: insets.bottom + 32 }]}>
       <View className="gap-item px-margin pt-inset">
-        <Status tone={OUTCOME[p.status].tone}>{p.status === "approved" ? `Approved, became version ${p.resultVersion}` : OUTCOME[p.status].label}</Status>
         <View className="flex-row items-center gap-stack">
           <Avatar user={from} size={28} />
           <Text className="flex-1 text-[15px] leading-[20px] text-muted-foreground">
@@ -72,6 +71,7 @@ export default function ProposalScreen() {
         <Text accessibilityRole="header" className="font-display-heavy text-[28px] leading-[34px] text-primary">
           {p.title}
         </Text>
+        <Status tone={OUTCOME[p.status].tone}>{p.status === "approved" ? `Approved, became version ${p.resultVersion}` : OUTCOME[p.status].label}</Status>
         <Text className="text-[17px] leading-[25px] text-foreground">{p.body}</Text>
       </View>
 

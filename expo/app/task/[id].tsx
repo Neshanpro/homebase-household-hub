@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Answer, Avatar, Eyebrow, Fact, Line, SectionTitle, Status, Timeline, type Tone } from "@/components/hb/ui";
+import { Answer, Avatar, Fact, Line, Note, SectionTitle, Status, Timeline, type Tone } from "@/components/hb/ui";
 import { EmptyState } from "@/components/native";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -60,10 +60,10 @@ export default function TaskScreen() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingBottom: insets.bottom + 32 }]}>
       <View className="gap-item px-margin pt-inset">
-        <Status tone={STATE[st].tone}>{STATE[st].label}</Status>
         <Text accessibilityRole="header" className="font-display-heavy text-[28px] leading-[34px] text-primary">
           {t.title}
         </Text>
+        <Status tone={STATE[st].tone}>{STATE[st].label}</Status>
         {holder ? (
           <View className="flex-row items-center gap-stack">
             <Avatar user={holder} size={28} />
@@ -101,7 +101,7 @@ export default function TaskScreen() {
         <Text className="px-margin text-[15px] leading-[21px] text-muted-foreground">Nothing has been asked of this yet. Every handover and change of day is listed here, with who asked, who answered and when.</Text>
       ) : (
         <>
-          <Eyebrow className="px-margin pb-item">Oldest first. Nothing here can be edited.</Eyebrow>
+          <Note>Oldest first. Nothing here can be edited.</Note>
           <Timeline entries={history} />
         </>
       )}

@@ -46,7 +46,7 @@ export default function Versions() {
             >
               <View className="flex-1 gap-inline">
                 <View className="flex-row items-center gap-stack">
-                  <Text className="font-display text-[20px] leading-[26px] text-foreground">Version {v.version}</Text>
+                  <Text className="font-display-semi text-[17px] leading-[22px] text-foreground">Version {v.version}</Text>
                   {v.current ? <Status tone="success">Current</Status> : null}
                 </View>
                 <Text className="text-[15px] leading-[20px] text-muted-foreground">

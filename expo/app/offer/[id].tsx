@@ -3,12 +3,12 @@ import type { ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Answer, Avatar, Eyebrow, Line, Panel, SectionTitle, Status, Steps, Timeline } from "@/components/hb/ui";
+import { Answer, Avatar, Line, Note, Panel, SectionTitle, Status, Steps, Timeline } from "@/components/hb/ui";
 import { EmptyState } from "@/components/native";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { success, tick } from "@/lib/haptics";
-import { dayMonth, firstName, nearDay, soft } from "@/lib/homebase/format";
+import { firstName, nearDay, shortDate, soft } from "@/lib/homebase/format";
 import { offerHistory, OUTCOME } from "@/lib/homebase/history";
 import { useHouse } from "@/lib/homebase/hooks";
 import * as L from "@/lib/homebase/logic";
@@ -31,17 +31,16 @@ function Term({ label, children, was }: { label: string; children: string; was?:
 }
 
 /** One party and their side of the agreement. */
-function Party({ user, you, part, state, done }: { user: User; you: boolean; part: [you: string, they: string]; state: string; done: boolean }) {
+function Party({ user, you, part, what }: { user: User; you: boolean; part: [you: string, they: string]; what?: string }) {
   return (
-    <View className="min-h-[64px] flex-row items-center gap-item px-margin py-stack">
+    <View className="min-h-[60px] flex-row items-center gap-item py-stack">
       <Avatar user={user} size={40} />
       <View className="flex-1">
         <Text className="text-[17px] leading-[22px] text-foreground">
           <Text className="font-semibold">{you ? "You" : firstName(user.name)}</Text> {you ? part[0] : part[1]}
         </Text>
-        <Text className="text-[13px] leading-[18px] text-label">{state}</Text>
+        {what ? <Text className="text-[15px] leading-[20px] text-muted-foreground">{what}</Text> : null}
       </View>
-      {done ? <Status tone="success">Done</Status> : null}
     </View>
   );
 }
@@ -171,48 +170,47 @@ export default function OfferScreen() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[readable, { paddingBottom: insets.bottom + 32 }]}>
-      <View className="gap-item px-margin pt-inset">
-        <Status tone={OFFER_STATE[st].tone}>{OFFER_STATE[st].label}</Status>
-        <Text accessibilityRole="header" className="font-display-heavy text-[28px] leading-[34px] text-primary">
-          {o.title}
-        </Text>
-        {o.description ? <Text className="text-[17px] leading-[24px] text-foreground">{o.description}</Text> : null}
-        <View className="flex-row items-center gap-stack">
-          <View className="flex-row">
-            <Avatar user={from} size={28} />
-            {taker ? (
-              <View style={{ marginLeft: -8, borderRadius: 16, borderWidth: 2, borderColor: c.background }}>
-                <Avatar user={taker} size={24} />
-              </View>
-            ) : null}
+      <View className="px-inset pt-stack">
+        <Panel className="gap-inset">
+          <View className="gap-stack">
+            <Text accessibilityRole="header" className="font-display-heavy text-[28px] leading-[34px] text-primary">
+              {o.title}
+            </Text>
+            {st === "open" ? null : <Status tone={OFFER_STATE[st].tone}>{OFFER_STATE[st].label}</Status>}
+            {o.description ? <Text className="text-[17px] leading-[24px] text-foreground">{o.description}</Text> : null}
           </View>
-          <Text className="flex-1 text-[15px] leading-[20px] text-muted-foreground">
-            {taker ? `An agreement between ${name(from.id)} and ${name(taker.id)}` : `${cap(name(from.id))} ${iOffered ? "are" : "is"} asking. Nobody has accepted yet.`}
-          </Text>
-        </View>
+          <View>
+            {taker ? (
+              <Party user={taker} you={iAccepted} part={["do the task", "does the task"]} what={o.deadline ? `By ${soft(nearDay(o.deadline, today))}` : "No set day"} />
+            ) : (
+              <View className="min-h-[60px] justify-center py-stack">
+                <Text className="text-[17px] leading-[22px] text-muted-foreground">Nobody has accepted yet{o.deadline ? `. Needed by ${soft(nearDay(o.deadline, today))}.` : ""}</Text>
+              </View>
+            )}
+            <Line inset={taker ? 40 + 12 : 0} />
+            <Party user={from} you={iOffered} part={o.reward ? ["give in return", "gives in return"] : ["asked for the favour", "asked for the favour"]} what={o.reward ?? "Nothing in return"} />
+          </View>
+          {taker ? (
+            <Steps
+              steps={[
+                { label: "Accepted", detail: o.takenAt ? shortDate(o.takenAt) : undefined, done: true },
+                { label: "Task done", detail: o.doneAt ? shortDate(o.doneAt) : undefined, done: Boolean(o.doneAt) },
+                ...(o.reward
+                  ? [
+                      { label: "Reward given", detail: o.deliveredAt ? shortDate(o.deliveredAt) : undefined, done: Boolean(o.deliveredAt) },
+                      { label: "Received", detail: o.receivedAt ? shortDate(o.receivedAt) : undefined, done: Boolean(o.receivedAt) },
+                    ]
+                  : []),
+              ]}
+            />
+          ) : null}
+        </Panel>
       </View>
-
-      {taker ? (
-        <View className="pt-group">
-          <Steps
-            steps={[
-              { label: "Accepted", detail: o.takenAt ? dayMonth(o.takenAt) : undefined, done: true },
-              { label: "Task done", detail: o.doneAt ? dayMonth(o.doneAt) : undefined, done: Boolean(o.doneAt) },
-              ...(o.reward
-                ? [
-                    { label: "Reward given", detail: o.deliveredAt ? dayMonth(o.deliveredAt) : undefined, done: Boolean(o.deliveredAt) },
-                    { label: "Received", detail: o.receivedAt ? dayMonth(o.receivedAt) : undefined, done: Boolean(o.receivedAt) },
-                  ]
-                : []),
-            ]}
-          />
-        </View>
-      ) : null}
 
       {r && st === "renegotiating" ? (
         <View className="px-margin pt-group">
-          <Panel className="gap-item">
-            <Text className="font-display-semi text-[17px] leading-[22px] text-foreground">
+          <View className="gap-item">
+            <Text accessibilityRole="header" className="font-display text-[22px] leading-[28px] text-foreground">
               {r.byId === me.id ? "You've" : `${askedBy} has`} asked to {r.release ? "call this off" : "change the terms"}
             </Text>
             {r.release ? (
@@ -241,14 +239,14 @@ export default function OfferScreen() {
                 onNo={() => record("Not agreed. What you agreed before stands.", (x) => L.answerRenegotiation(x, o.id, me.id, false, Date.now()))}
               />
             )}
-          </Panel>
+          </View>
         </View>
       ) : null}
 
       {st === "disputed" ? (
         <View className="px-margin pt-group">
-          <Panel className="gap-item">
-            <Text className="font-display-semi text-[17px] leading-[22px] text-foreground">{party ? "You two don't agree on this yet" : `${firstName(from.name)} and ${taker ? firstName(taker.name) : ""} don't agree on this yet`}</Text>
+          <View className="gap-item">
+            <Text accessibilityRole="header" className="font-display text-[22px] leading-[28px] text-foreground">{party ? "You two don't agree on this yet" : `${firstName(from.name)} and ${taker ? firstName(taker.name) : ""} don't agree on this yet`}</Text>
             <Text className="text-[15px] leading-[21px] text-foreground">
               {dispute?.reason === "notReceived" ? "One says the reward was given, the other that it hasn't arrived." : "A change to the terms was asked for and not agreed."} It's between the two of {party ? "you" : "them"} to talk through. It is settled when one of {party ? "you" : "them"} suggests an outcome and the other agrees.
             </Text>
@@ -276,14 +274,9 @@ export default function OfferScreen() {
                   ))}
               </View>
             ) : null}
-          </Panel>
+          </View>
         </View>
       ) : null}
-
-      <SectionTitle>The terms</SectionTitle>
-      <Term label="In return">{o.reward ?? "A favour, nothing in return"}</Term>
-      <Line />
-      <Term label="By">{o.deadline ? nearDay(o.deadline, today) : "No set day"}</Term>
 
       {changed && first ? (
         <>
@@ -295,27 +288,10 @@ export default function OfferScreen() {
         </>
       ) : null}
 
-      <SectionTitle>Who does what</SectionTitle>
-      {taker ? (
-        <Party user={taker} you={iAccepted} part={["do the task", "does the task"]} state={o.doneAt ? `Done ${dayMonth(o.doneAt)}` : "Still to do"} done={Boolean(o.doneAt)} />
-      ) : (
-        <View className="min-h-[64px] justify-center px-margin">
-          <Text className="text-[17px] leading-[22px] text-muted-foreground">Nobody has accepted yet</Text>
-        </View>
-      )}
-      <Line inset={20 + 40 + 12} />
-      <Party
-        user={from}
-        you={iOffered}
-        part={o.reward ? ["give the reward", "gives the reward"] : ["asked for the favour", "asked for the favour"]}
-        state={!o.reward ? "Nothing owed in return" : o.receivedAt ? `Given, and received ${dayMonth(o.receivedAt)}` : o.deliveredAt ? `Given ${dayMonth(o.deliveredAt)}, not yet confirmed` : o.doneAt ? "Now due" : "Due once the task is done"}
-        done={Boolean(o.reward && o.receivedAt)}
-      />
-
       {actions ? <View className="gap-item px-margin pt-group">{actions}</View> : null}
 
       <SectionTitle>So far</SectionTitle>
-      <Eyebrow className="px-margin pb-item">Oldest first. Nothing here can be edited.</Eyebrow>
+      <Note>Oldest first. Nothing here can be edited.</Note>
       <Timeline entries={shown} />
     </ScrollView>
   );

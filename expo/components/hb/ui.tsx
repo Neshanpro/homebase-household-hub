@@ -1,11 +1,13 @@
 import { router, Stack } from "expo-router";
 import { type SFSymbol, SymbolView } from "expo-symbols";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { EmptyState, platformStackOptions } from "@/components/native";
 import { Button } from "@/components/ui/Button";
+import { useReduceMotion } from "@/lib/motion";
 import { symbolProps } from "@/lib/symbols";
 import { display, palette, radius, space, useDepth, useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -70,9 +72,23 @@ export function Lede({ children, detail }: { children: string; detail?: string }
   );
 }
 
-/** A small label above a heading: what kind of thing this is. */
-export function Eyebrow({ children, className }: { children: string; className?: string }) {
-  return <Text className={cn("text-[12px] font-semibold uppercase leading-[16px] tracking-[1.4px] text-label", className)}>{children}</Text>;
+/** A plain sentence of supporting text under a heading. */
+export function Note({ children, className }: { children: string; className?: string }) {
+  return <Text className={cn("px-margin pb-item text-[13px] leading-[18px] text-label", className)}>{children}</Text>;
+}
+
+/** Two people in one arrangement, the second tucked behind the first. `ground` is the colour they sit on. */
+export function Pair({ a, b, size = 36, ground }: { a: User; b?: User; size?: number; ground: string }) {
+  return (
+    <View className="flex-row items-center">
+      <Avatar user={a} size={size} />
+      {b ? (
+        <View style={{ marginLeft: -Math.round(size / 4), borderRadius: size, borderWidth: 2, borderColor: ground }}>
+          <Avatar user={b} size={size - 4} />
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 /** One line of a record: a label and what it is. */
@@ -90,13 +106,14 @@ export function Fact({ label, children, detail }: { label: string; children: str
 
 export type Tone = "neutral" | "accent" | "success" | "warning" | "coral";
 
-/** Where something stands: a small mark and a word. Coral is kept for "waiting for you" and appreciation. */
+/** Where something stands, in a word. A coloured mark only when the state asks for attention or is settled; a neutral
+ *  state is plain text. Coral is kept for "waiting for you" and appreciation. */
 export function Status({ tone = "neutral", children }: { tone?: Tone; children: string }) {
   const c = useThemeColors();
   const color = { neutral: c.mutedForeground, accent: c.accent, success: c.success, warning: c.warning, coral: c.coralInk }[tone];
   return (
     <View className="flex-row items-center gap-[6px]">
-      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+      {tone === "neutral" ? null : <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />}
       <Text className="text-[13px] font-semibold leading-[18px] text-label">{children}</Text>
     </View>
   );
@@ -130,6 +147,13 @@ export function Answer({ yes, no, onYes, onNo, subject }: { yes: string; no: str
 /** A tick box, 44 pt to the touch. */
 export function Check({ done, onPress, label }: { done: boolean; onPress: () => void; label: string }) {
   const c = useThemeColors();
+  const reduce = useReduceMotion();
+  // The tick settles in over 180 ms; with reduced motion it simply appears.
+  const filled = useSharedValue(done ? 1 : 0);
+  useEffect(() => {
+    filled.value = reduce ? (done ? 1 : 0) : withTiming(done ? 1 : 0, { duration: 180, easing: Easing.out(Easing.cubic) });
+  }, [done, reduce, filled]);
+  const fill = useAnimatedStyle(() => ({ opacity: filled.value, transform: [{ scale: 0.7 + 0.3 * filled.value }] }));
   return (
     <Pressable
       accessibilityRole="checkbox"
@@ -139,10 +163,10 @@ export function Check({ done, onPress, label }: { done: boolean; onPress: () => 
       onPress={onPress}
       className="h-[44px] w-[44px] items-center justify-center active:opacity-60"
     >
-      <View
-        style={{ width: 24, height: 24, borderRadius: 7, borderWidth: done ? 0 : 1.5, borderColor: c.mutedForeground, backgroundColor: done ? c.primary : "transparent", alignItems: "center", justifyContent: "center" }}
-      >
-        {done ? <Icon name="checkmark" size={16} color={c.primaryForeground} /> : null}
+      <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: c.mutedForeground }}>
+        <Animated.View style={[{ position: "absolute", top: -1.5, left: -1.5, width: 24, height: 24, borderRadius: 7, backgroundColor: c.primary, alignItems: "center", justifyContent: "center" }, fill]}>
+          <Icon name="checkmark" size={16} color={c.primaryForeground} />
+        </Animated.View>
       </View>
     </Pressable>
   );
@@ -275,7 +299,7 @@ export function Steps({ steps }: { steps: { label: string; detail?: string; done
   const c = useThemeColors();
   const next = steps.findIndex((x) => !x.done);
   return (
-    <View className="flex-row px-margin">
+    <View className="flex-row">
       {steps.map((x, i) => (
         <View key={x.label} className="flex-1 gap-stack" accessible accessibilityLabel={`${x.label}: ${x.done ? (x.detail ?? "done") : i === next ? "next" : "not yet"}`}>
           <View className="flex-row items-center">

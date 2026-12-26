@@ -106,7 +106,7 @@ export default function Member() {
                   <Text className="text-[17px] leading-[22px] text-foreground">{t.title}</Text>
                   <Text className="text-[13px] leading-[18px] text-label">
                     {nearDay(dayKey(t.doneAt ?? 0), today)}
-                    {by ? ` · appreciated by ${by}` : ""}
+                    {by ? `, appreciated by ${by}` : ""}
                   </Text>
                 </Pressable>
                 {isMe ? (
@@ -177,7 +177,7 @@ export default function Member() {
                 <View className="flex-1 gap-inline">
                   <Text className="text-[17px] leading-[22px] text-foreground">{k.message}</Text>
                   <Text className="text-[13px] leading-[18px] text-label">
-                    {from.id === me.id ? "You" : firstName(from.name)} · {ago(k.at, now)}
+                    {from.id === me.id ? "You" : firstName(from.name)}, {soft(ago(k.at, now))}
                   </Text>
                 </View>
               </View>

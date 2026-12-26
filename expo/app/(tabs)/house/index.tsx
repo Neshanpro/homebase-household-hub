@@ -1,4 +1,3 @@
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import { FlatList, Pressable, Text, View } from "react-native";
 
@@ -11,7 +10,7 @@ import { availabilityOf, scoped, toggleAppreciation } from "@/lib/homebase/logic
 import { act } from "@/lib/homebase/store";
 import type { Task, Thanks } from "@/lib/homebase/types";
 import { readable } from "@/lib/layout";
-import { display, useThemeColors } from "@/lib/theme";
+import { useThemeColors } from "@/lib/theme";
 
 type Entry = { key: string; at: number; task?: Task; thanks?: Thanks };
 
@@ -36,12 +35,11 @@ export default function House() {
 
   const header = (
     <View>
-      <Image source={require("../../../assets/door.jpg")} contentFit="cover" contentPosition="center" transition={200} style={{ width: "100%", height: 200 }} accessibilityLabel="The front door" />
       <View style={readable}>
-        <View className="flex-row items-center gap-item px-margin pt-inset">
-          <Plate number={household.number} size={52} />
+        <View className="flex-row items-center gap-item px-margin pt-stack">
+          <Plate number={household.number} size={44} />
           <View className="flex-1">
-            <Text className="font-display-heavy text-[28px] leading-[34px] text-primary">{household.name}</Text>
+            <Text accessibilityRole="header" className="font-display text-[22px] leading-[28px] text-primary">{household.name}</Text>
             <Text className="text-[15px] leading-[20px] text-muted-foreground">
               Home to {members.length} {members.length === 1 ? "person" : "people"} since {monthYear(household.createdAt)}
             </Text>
@@ -73,8 +71,8 @@ export default function House() {
             </View>
           );
         })}
-        <View className="flex-row px-margin pt-item">
-          <Button variant="tinted" onPress={() => router.push({ pathname: "/add", params: { kind: "availability" } })}>
+        <View className="flex-row px-[4px] pt-inline">
+          <Button variant="ghost" onPress={() => router.push({ pathname: "/add", params: { kind: "availability" } })}>
             Set your availability
           </Button>
         </View>
@@ -82,7 +80,7 @@ export default function House() {
         <SectionTitle
           action={
             members.length > 1 ? (
-              <Button variant="tinted" onPress={() => router.push({ pathname: "/add", params: { kind: "thanks" } })}>
+              <Button variant="ghost" onPress={() => router.push({ pathname: "/add", params: { kind: "thanks" } })}>
                 Say thanks
               </Button>
             ) : undefined
@@ -100,8 +98,7 @@ export default function House() {
       <Line inset={20 + 22 + 12} />
       <NavRow icon="person.circle" label="Your households" onPress={() => router.push("/households")} />
       <View className="items-center gap-inline px-margin pt-pause">
-        <Text style={{ fontFamily: display.heavy, fontSize: 15, letterSpacing: 3, color: c.primary }}>HOMEBASE</Text>
-        <Text className="text-center text-[13px] leading-[18px] text-label">Share the load. Keep the promises.</Text>
+        <Text className="text-center text-[13px] leading-[18px] text-label">Homebase. Share the load. Keep the promises.</Text>
       </View>
     </View>
   );

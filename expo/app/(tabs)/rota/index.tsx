@@ -22,6 +22,9 @@ type Row = { key: string; task?: Task; template?: Template; promise?: Commitment
 
 const PROMISE = PROMISE_STATE;
 
+/** A note that follows a name in the same line starts in lower case, unless it opens with a name itself. */
+const low = (t: string) => (/^(For|Kept|Was|Moved|Taken)\b/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
+
 export default function Rota() {
   const { s, me, household, hid, today } = useHouse();
   const bottom = useTabBottom();
@@ -133,18 +136,6 @@ export default function Rota() {
           </Pressable>
         </View>
       ) : null}
-      {view === "week" ? (
-        <View className="flex-row items-center gap-inset px-margin pb-stack">
-          <View className="flex-row items-center gap-[6px]">
-            <View style={{ width: 14, height: 5, borderRadius: 3, backgroundColor: c.accent }} />
-            <Text className="text-[13px] leading-[18px] text-label">Yours to do</Text>
-          </View>
-          <View className="flex-row items-center gap-[6px]">
-            <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: c.mutedForeground }} />
-            <Text className="text-[13px] leading-[18px] text-label">Something scheduled</Text>
-          </View>
-        </View>
-      ) : null}
       <Lede detail={lede.detail}>{lede.title}</Lede>
     </View>
   );
@@ -174,7 +165,7 @@ export default function Rota() {
     // The last change that took effect, so a moved or handed-over task says where it came from.
     const last = L.taskTrail(s, t.id).filter((c) => c.decision === "accepted").pop();
     const came = last ? (last.kind === "move" ? `Moved from ${soft(nearDay(last.fromDay, today))}` : `Taken over from ${first(last.fromAssigneeId).replace("You", "you")}`) : undefined;
-    const plain = [isMine ? "Yours" : first(t.assigneeId), rhythm ?? "One-off", came].filter(Boolean).join(" · ");
+    const plain = [isMine ? "Yours" : first(t.assigneeId), rhythm ? soft(rhythm) : "one-off", came ? low(came) : undefined].filter(Boolean).join(", ");
     let note: string | undefined = plain;
     if (st === "suggested") note = isMine ? `${first(t.proposedBy)} suggests this for you` : `${first(t.proposedBy)} suggested it. Waiting for ${first(t.assigneeId).toLowerCase() === "you" ? "you" : first(t.assigneeId)}.`;
     else if (st === "declined") note = `${first(t.assigneeId)} can't take this one`;
@@ -205,10 +196,7 @@ export default function Rota() {
           >
             <Text className={cn("text-[17px] leading-[22px]", done || st === "declined" ? "text-muted-foreground" : "text-foreground")}>{t.title}</Text>
             {note ? (
-              <View className="flex-row items-center gap-inline">
-                {note === plain && rhythm ? <Icon name="repeat" size={14} /> : null}
-                <Text className="flex-1 text-[13px] leading-[18px] text-label">{note}</Text>
-              </View>
+              <Text className="text-[13px] leading-[18px] text-label">{note}</Text>
             ) : null}
           </Pressable>
           {st === "suggested" && isMine ? (
@@ -255,10 +243,6 @@ export default function Rota() {
               act((x) => L.toggleAppreciation(x, t.id, me.id));
             }}
           />
-        ) : done ? (
-          <View className="pr-[12px]">
-            <Status tone="success">Done</Status>
-          </View>
         ) : st === "notDone" && !isMine ? (
           <Text className="pr-[12px] text-[15px] text-muted-foreground">Not done</Text>
         ) : st === "suggested" && !isMine && t.proposedBy === me.id ? (
@@ -369,7 +353,7 @@ export default function Rota() {
           >
             <Text className={cn("text-[17px] leading-[22px]", closed ? "text-muted-foreground" : "text-foreground")}>{p.text}</Text>
             <Text className="text-[13px] leading-[18px] text-label">
-              {isMine ? "Yours" : first(p.userId)} · {detail}
+              {isMine ? "Yours" : first(p.userId)}, {low(detail)}
             </Text>
             {st === "open" ? null : <Status tone={PROMISE[st].tone}>{PROMISE[st].label}</Status>}
           </Pressable>

@@ -1,8 +1,8 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { FlatList, Text, View } from "react-native";
+import { FlatList, Pressable, Text, View } from "react-native";
 
-import { Avatar, Lede, NoHouse, Panel, Status, useTabBottom } from "@/components/hb/ui";
+import { Icon, Lede, Line, NoHouse, Pair, Status, useTabBottom } from "@/components/hb/ui";
 import { HeaderActions, SegmentedControl } from "@/components/native";
 import { Button } from "@/components/ui/Button";
 import { ago, firstName, nearDay, soft } from "@/lib/homebase/format";
@@ -19,15 +19,6 @@ type Bucket = "open" | "agreed" | "finished";
 function bucketOf(o: Offer): Bucket {
   const st = offerState(o);
   return st === "open" ? "open" : st === "settled" ? "finished" : "agreed";
-}
-
-function Term({ label, children, strong }: { label: string; children: string; strong?: boolean }) {
-  return (
-    <View className="flex-row gap-item">
-      <Text className="w-[72px] text-[13px] leading-[20px] text-label">{label}</Text>
-      <Text className={strong ? "flex-1 text-[15px] font-semibold leading-[20px] text-foreground" : "flex-1 text-[15px] leading-[20px] text-foreground"}>{children}</Text>
-    </View>
-  );
 }
 
 export default function Offers() {
@@ -94,36 +85,37 @@ export default function Offers() {
         keyExtractor={(o) => o.id}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
-        ItemSeparatorComponent={() => <View className="h-[12px]" />}
+        ItemSeparatorComponent={() => (
+          <View style={readable}>
+            <Line inset={20 + 62 + 12} />
+          </View>
+        )}
         renderItem={({ item: o }) => {
           const st = offerState(o);
           const from = user(o.fromId);
+          const who = st === "open" ? `${name(o.fromId)} asked, ${soft(ago(o.createdAt, now))}` : `${name(o.fromId)} and ${name(o.takenBy ?? "").replace("You", "you")}`;
           return (
-            <View style={readable} className="px-margin">
-              <Panel label={`${o.title}. ${OFFER_STATE[st].label}`} onPress={() => router.push({ pathname: "/offer/[id]", params: { id: o.id } })} className="gap-item">
-                <View className="flex-row items-center gap-stack">
-                  <View className="flex-row">
-                    <Avatar user={from} size={28} />
-                    {o.takenBy ? (
-                      <View style={{ marginLeft: -8, borderRadius: 16, borderWidth: 2, borderColor: c.card }}>
-                        <Avatar user={user(o.takenBy)} size={24} />
-                      </View>
-                    ) : null}
-                  </View>
-                  <Text className="flex-1 text-[13px] leading-[18px] text-label">
-                    {st === "open" ? `${name(o.fromId)} asked, ${soft(ago(o.createdAt, now))}` : `${name(o.fromId)} and ${name(o.takenBy ?? "").replace("You", "you")}`}
-                  </Text>
-                  <Status tone={OFFER_STATE[st].tone}>{OFFER_STATE[st].label}</Status>
-                </View>
-                <Text className="font-display-semi text-[20px] leading-[26px] text-foreground">{o.title}</Text>
-                <View className="gap-inline">
-                  <Term label="In return" strong={Boolean(o.reward)}>
-                    {o.reward ?? "A favour, nothing in return"}
-                  </Term>
-                  {o.deadline && st !== "settled" ? <Term label="By">{nearDay(o.deadline, today)}</Term> : null}
-                </View>
-              </Panel>
-            </View>
+            <Pressable
+              style={readable}
+              accessibilityRole="button"
+              accessibilityLabel={`${o.title}. ${OFFER_STATE[st].label}. ${who}`}
+              onPress={() => router.push({ pathname: "/offer/[id]", params: { id: o.id } })}
+              className="min-h-[88px] flex-row items-center gap-item px-margin py-item active:bg-secondary"
+            >
+              <View className="w-[62px]">
+                <Pair a={from} b={o.takenBy ? user(o.takenBy) : undefined} ground={c.background} />
+              </View>
+              <View className="flex-1 gap-inline">
+                <Text className="font-display-semi text-[17px] leading-[22px] text-foreground">{o.title}</Text>
+                <Text className="text-[15px] leading-[20px] text-muted-foreground">{o.reward ? `In return: ${o.reward}` : "A favour, nothing in return"}</Text>
+                <Text className="text-[13px] leading-[18px] text-label">
+                  {who}
+                  {o.deadline && st !== "settled" ? `, by ${soft(nearDay(o.deadline, today))}` : ""}
+                </Text>
+                {st === "open" || st === "settled" ? null : <Status tone={OFFER_STATE[st].tone}>{OFFER_STATE[st].label}</Status>}
+              </View>
+              <Icon name="chevron.right" size={20} />
+            </Pressable>
           );
         }}
       />

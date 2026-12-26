@@ -19,7 +19,7 @@ export function Recovery() {
       className="justify-between bg-background px-margin"
     >
       <View className="gap-item">
-        <Text className="font-display text-[30px] leading-[36px] text-foreground">We couldn't open what's saved on this phone.</Text>
+        <Text className="font-display text-[28px] leading-[34px] text-foreground">We couldn't open what's saved on this phone.</Text>
         <Text className="text-[17px] leading-[24px] text-foreground">
           Nothing has been deleted. Your saved households, responsibilities, offers and promises are still on this phone, exactly as they were, and a safe copy has been kept.
         </Text>

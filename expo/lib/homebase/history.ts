@@ -102,7 +102,7 @@ export const OUTCOME: Record<OfferOutcome, string> = {
   calledOff: "the agreement is called off",
 };
 
-const termsLine = (t: OfferTerms) => [t.title, `In return: ${t.reward ?? "nothing"}`, `By: ${t.deadline ? shortDay(t.deadline) : "no set day"}`].join(" · ");
+const termsLine = (t: OfferTerms) => [t.title, `In return: ${t.reward ?? "nothing"}`, `By: ${t.deadline ? shortDay(t.deadline) : "no set day"}`].join(". ");
 
 /** An offer from first asked to settled: each lifecycle step, every request to change the terms and its answer, every dispute step. */
 export function offerHistory(o: Offer, name: Namer): Entry[] {

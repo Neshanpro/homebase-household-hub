@@ -62,7 +62,7 @@ export default function Households() {
                 <View className="flex-1">
                   <Text className="text-[17px] font-semibold leading-[22px] text-foreground">{household.name}</Text>
                   <Text className="text-[13px] leading-[18px] text-label">
-                    {membership.role === "admin" ? "Admin" : "Member"} · since {monthYear(membership.joinedAt)}
+                    {membership.role === "admin" ? "Admin" : "Member"} since {monthYear(membership.joinedAt)}
                   </Text>
                 </View>
                 {on ? <Icon name="checkmark.circle.fill" size={24} color={c.primary} /> : null}
