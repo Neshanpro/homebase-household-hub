@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "@/components/hb/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar, Icon, Line, Plate, SectionTitle } from "@/components/hb/ui";

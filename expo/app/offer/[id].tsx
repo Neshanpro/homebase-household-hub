@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Text } from "@/components/hb/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Answer, Avatar, Line, Note, Panel, SectionTitle, Status, Steps, Timeline } from "@/components/hb/ui";

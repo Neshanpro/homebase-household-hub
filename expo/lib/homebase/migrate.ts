@@ -5,7 +5,7 @@ import type { Commitment, CommitmentEvent, Offer, OfferDispute, OfferNegotiation
 // responsibility, offer, promise, thank-you and agreement that was saved comes through, and each field that is
 // new gets an explicit starting value here.
 
-export const CURRENT = 4;
+export const CURRENT = 5;
 
 type Rec = Record<string, unknown>;
 const isRec = (x: unknown): x is Rec => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -111,7 +111,7 @@ function commitment(c: Rec): Commitment {
 export function migrate(raw: unknown): State | null {
   if (!isRec(raw)) return null;
   const v = raw.v;
-  if (v !== 1 && v !== 2 && v !== 3 && v !== CURRENT) return null;
+  if (v !== 1 && v !== 2 && v !== 3 && v !== 4 && v !== CURRENT) return null;
   if (!str(raw.meId)) return null;
   if (raw.activeHouseholdId !== null && !str(raw.activeHouseholdId)) return null;
   if (!rows(raw.users, "id", "name") || !rows(raw.households, "id", "name") || !rows(raw.memberships, "id", "userId", "householdId", "role")) return null;
@@ -123,7 +123,8 @@ export function migrate(raw: unknown): State | null {
   for (const key of ["templates", "proposals", "taskChanges"] as const) {
     if (raw[key] !== undefined && !rows(raw[key], "id", "householdId")) return null;
   }
-  if (v === CURRENT) return raw as unknown as State;
+  if (raw.offerMarks !== undefined && !rows(raw.offerMarks, "offerId", "userId", "kind")) return null;
+  if (v === CURRENT) return Array.isArray(raw.offerMarks) ? (raw as unknown as State) : null;
 
   const base = raw as unknown as State;
   return {
@@ -138,6 +139,8 @@ export function migrate(raw: unknown): State | null {
     tasks: raw.tasks.map(task),
     taskChanges: [...(base.taskChanges ?? []), ...changesFrom(raw.tasks)],
     offers: raw.offers.map(offer),
+    // Saving an offer and putting one aside are new in version 5: nobody has marked anything yet.
+    offerMarks: base.offerMarks ?? [],
     commitments: raw.commitments.map(commitment),
     thanks: base.thanks,
     // Earlier versions and the proposal behind the current one were not kept before: the history starts here.

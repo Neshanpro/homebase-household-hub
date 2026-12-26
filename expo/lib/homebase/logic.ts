@@ -1,4 +1,4 @@
-import type { Agreement, Availability, Commitment, CommitmentEvent, Household, Membership, Offer, OfferDispute, OfferNegotiation, OfferOutcome, OfferTerms, Proposal, Repeat, Role, State, Task, TaskChange, Template, User } from "./types";
+import type { Agreement, Availability, Commitment, CommitmentEvent, Household, Membership, Offer, OfferDispute, OfferMark, OfferNegotiation, OfferOutcome, OfferTerms, Proposal, Repeat, Role, State, Task, TaskChange, Template, User } from "./types";
 
 // HOMEBASE keeps records, never scores: nothing here ranks members, tallies a balance or penalises anyone.
 
@@ -98,7 +98,7 @@ export function availabilityOf(m: Membership | undefined, today: string): { leve
   return { level: m?.availability, temporary: false };
 }
 
-export type OfferState = "open" | "accepted" | "rewardDue" | "delivered" | "settled" | "renegotiating" | "disputed";
+export type OfferState = "closed" | "open" | "accepted" | "rewardDue" | "delivered" | "settled" | "renegotiating" | "disputed";
 /** The request to change agreed terms that is still waiting for the other party, if any. */
 export function pendingNegotiation(o: Offer): OfferNegotiation | undefined {
   return o.negotiations.find((n) => !n.decision);
@@ -124,6 +124,7 @@ export function taskTrail(s: State, taskId: string): TaskChange[] {
  * the other. With a reward it is settled once the person who did the task confirms they received it.
  */
 export function offerState(o: Offer): OfferState {
+  if (o.closedAt) return "closed";
   if (!o.takenBy) return "open";
   if (openDispute(o)) return "disputed";
   if (pendingNegotiation(o)) return "renegotiating";
@@ -174,7 +175,9 @@ export type Waiting =
   | { kind: "proposal"; key: string; proposal: Proposal }
   | { kind: "sign"; key: string; agreement: Agreement }
   | { kind: "terms" | "reward" | "receipt" | "dispute"; key: string; offer: Offer }
-  | { kind: "newday"; key: string; commitment: Commitment };
+  | { kind: "newday"; key: string; commitment: Commitment }
+  /** A disagreement about a promise where the other person has suggested how to settle it. */
+  | { kind: "settle"; key: string; commitment: Commitment };
 
 export function waitingOn(s: State, householdId: string, userId: string): Waiting[] {
   if (!activeMembership(s, userId, householdId)) return [];
@@ -206,6 +209,9 @@ export function waitingOn(s: State, householdId: string, userId: string): Waitin
   if (agreement && needsSignature(agreement, userId)) out.push({ kind: "sign", key: "sign", agreement });
   for (const commitment of scoped(s.commitments, householdId)) {
     if (commitment.renegotiation && commitment.userId !== userId) out.push({ kind: "newday", key: `newday-${commitment.id}`, commitment });
+    // A disagreement I am part of, where the other person has put an outcome forward: it waits for my answer.
+    const involved = commitment.userId === userId || commitment.disputedBy === userId;
+    if (commitment.disputedAt && involved && commitment.resolution && commitment.resolution.byId !== userId) out.push({ kind: "settle", key: `settle-${commitment.id}`, commitment });
   }
   return out;
 }
@@ -228,8 +234,10 @@ export function occursOn(t: Pick<Template, "repeat" | "startDay" | "endDay">, da
   return daysBetween(t.startDay, day) % (r.every * (r.unit === "week" ? 7 : 1)) === 0;
 }
 
-/** How far ahead of today dated tasks exist. */
+/** How far ahead of today dated tasks are always kept made. */
 export const HORIZON = 13;
+/** The furthest ahead a week can be looked at and filled in. */
+export const FAR = 366;
 
 /**
  * Makes the dated tasks agreed repeating responsibilities are due, up to HORIZON days ahead. It depends only on
@@ -237,9 +245,13 @@ export const HORIZON = 13;
  * both), and each template remembers how far it has been made, so running this again (the app reopened, a new
  * day, a retry) adds only what is new and never a duplicate, even if a task was since moved to another day.
  * Proposed, declined and ended templates make nothing. Returns the same State when nothing is due.
+ * `through` asks for a later day than the usual horizon (someone is looking at a week further ahead); it is never
+ * taken past FAR days from today, and asking for an earlier day than is already made changes nothing.
  */
-export function materialise(s: State, today: string): State {
-  const until = shiftDay(today, HORIZON);
+export function materialise(s: State, today: string, through?: string): State {
+  const usual = shiftDay(today, HORIZON);
+  const far = shiftDay(today, FAR);
+  const until = through && through > usual ? (through > far ? far : through) : usual;
   const ids = new Set(s.tasks.map((t) => t.id));
   const made = new Set(s.tasks.filter((t) => t.templateId).map((t) => `${t.templateId}|${t.scheduledDay ?? t.day}`));
   const added: Task[] = [];
@@ -458,14 +470,77 @@ export function addOffer(s: State, actorId: string, householdId: string, terms: 
 /** Accepting makes the task and the reward agreed terms between the two people. */
 export function takeOffer(s: State, id: string, actorId: string, now: number): State {
   const o = s.offers.find((x) => x.id === id);
-  if (!o || o.takenBy || o.fromId === actorId || !isMember(s, o.householdId, actorId)) return s;
+  if (!o || o.closedAt || o.takenBy || o.fromId === actorId || !isMember(s, o.householdId, actorId)) return s;
+  // Nobody can agree terms with someone who no longer lives here.
+  if (!isMember(s, o.householdId, o.fromId)) return s;
   return { ...s, offers: swap(s.offers, id, { ...o, takenBy: actorId, takenAt: now, acceptedTerms: cleanTerms(o) }) };
+}
+
+// ----- a member's own marks on offers -----
+
+export function offerMarked(s: State, offerId: string, userId: string, kind: OfferMark["kind"]): boolean {
+  return s.offerMarks.some((m) => m.offerId === offerId && m.userId === userId && m.kind === kind);
+}
+
+/** Saves an offer for later, or takes the mark off. It is the member's own note: the offer itself is untouched. */
+export function toggleOfferSaved(s: State, id: string, actorId: string): State {
+  const o = s.offers.find((x) => x.id === id);
+  if (!o || !isMember(s, o.householdId, actorId)) return s;
+  if (offerMarked(s, id, actorId, "saved")) return { ...s, offerMarks: s.offerMarks.filter((m) => !(m.offerId === id && m.userId === actorId && m.kind === "saved")) };
+  return { ...s, offerMarks: [...s.offerMarks, { offerId: id, userId: actorId, kind: "saved" }] };
+}
+
+/** "Not now": puts an open offer aside for this member only. Everyone else still sees it, and it can be shown again. */
+export function setOfferHidden(s: State, id: string, actorId: string, hidden: boolean): State {
+  const o = s.offers.find((x) => x.id === id);
+  if (!o || !isMember(s, o.householdId, actorId) || offerMarked(s, id, actorId, "hidden") === hidden) return s;
+  if (hidden && (offerState(o) !== "open" || o.fromId === actorId)) return s;
+  if (!hidden) return { ...s, offerMarks: s.offerMarks.filter((m) => !(m.offerId === id && m.userId === actorId && m.kind === "hidden")) };
+  return { ...s, offerMarks: [...s.offerMarks, { offerId: id, userId: actorId, kind: "hidden" }] };
+}
+
+/** Brings back every offer this member put aside in one household. */
+export function showHiddenOffers(s: State, householdId: string, actorId: string): State {
+  const here = new Set(scoped(s.offers, householdId).map((o) => o.id));
+  const offerMarks = s.offerMarks.filter((m) => !(m.userId === actorId && m.kind === "hidden" && here.has(m.offerId)));
+  return offerMarks.length === s.offerMarks.length ? s : { ...s, offerMarks };
+}
+
+export type OfferBucket = "open" | "active" | "done";
+/** Where an offer is listed: still open, agreed and under way, or over (settled, or closed). */
+export function offerBucket(o: Offer): OfferBucket {
+  const st = offerState(o);
+  return st === "open" ? "open" : st === "settled" || st === "closed" ? "done" : "active";
+}
+
+/** The open offers a member is shown: everything open in the household except what they put aside. */
+export function openOffersFor(s: State, householdId: string, userId: string): Offer[] {
+  return scoped(s.offers, householdId).filter((o) => offerBucket(o) === "open" && !offerMarked(s, o.id, userId, "hidden"));
+}
+
+/**
+ * The list the Offers screen opens on for one household: what is open when there is something to look at, otherwise
+ * what the member is part of. Worked out from the household each time, so switching household never leaves a stale one.
+ */
+export function defaultOfferBucket(s: State, householdId: string, userId: string): OfferBucket {
+  if (openOffersFor(s, householdId, userId).length > 0) return "open";
+  return scoped(s.offers, householdId).some((o) => offerBucket(o) === "active" && partyTo(o, userId)) ? "active" : "open";
+}
+
+/** How many members are at each availability level today. Members who have not said are left out. Never a ranking. */
+export function availabilityCounts(s: State, householdId: string, today: string): Record<Availability, number> {
+  const out: Record<Availability, number> = { usual: 0, more: 0, limited: 0 };
+  for (const { membership } of membersOf(s, householdId)) {
+    const level = availabilityOf(membership, today).level;
+    if (level) out[level] += 1;
+  }
+  return out;
 }
 
 export function withdrawOffer(s: State, id: string, actorId: string): State {
   const o = s.offers.find((x) => x.id === id);
-  if (!o || o.fromId !== actorId || o.takenBy) return s;
-  return { ...s, offers: s.offers.filter((x) => x.id !== id) };
+  if (!o || o.fromId !== actorId || o.takenBy || o.closedAt) return s;
+  return { ...s, offers: s.offers.filter((x) => x.id !== id), offerMarks: s.offerMarks.filter((m) => m.offerId !== id) };
 }
 
 export function completeOffer(s: State, id: string, actorId: string, now: number): State {
@@ -527,7 +602,7 @@ export function answerRenegotiation(s: State, id: string, actorId: string, accep
 export function cancelRenegotiation(s: State, id: string, actorId: string, now: number): State {
   const o = s.offers.find((x) => x.id === id);
   const r = o ? pendingNegotiation(o) : undefined;
-  if (!o || !r || r.byId !== actorId) return s;
+  if (!o || o.closedAt || !r || r.byId !== actorId) return s;
   return { ...s, offers: swap(s.offers, id, { ...o, negotiations: o.negotiations.map((n) => (n.id === r.id ? { ...n, decision: "withdrawn" as const, responderId: actorId, decidedAt: now } : n)) }) };
 }
 
@@ -550,7 +625,7 @@ export function lastResponse(d: OfferDispute, userId: string | undefined) {
 export function resolveDispute(s: State, id: string, actorId: string, outcome: OfferOutcome, now: number): State {
   const o = s.offers.find((x) => x.id === id);
   const d = o ? openDispute(o) : undefined;
-  if (!o || !d || !partyTo(o, actorId) || !disputeOutcomes(o, d).includes(outcome)) return s;
+  if (!o || o.closedAt || !d || !partyTo(o, actorId) || !disputeOutcomes(o, d).includes(outcome)) return s;
   if (lastResponse(d, actorId)?.outcome === outcome) return s;
   const other = o.fromId === actorId ? o.takenBy : o.fromId;
   const agreed = lastResponse(d, other)?.outcome === outcome;
@@ -742,6 +817,17 @@ function afterDeparture(s: State, householdId: string, userId: string, now: numb
     // A handover that was waiting on them is closed, not erased.
     taskChanges: s.taskChanges.map((c) => (c.householdId === householdId && !c.decision && (c.toAssigneeId === userId || c.requesterId === userId) ? { ...c, decision: "withdrawn" as const, responderId: userId, decidedAt: now } : c)),
     proposals: s.proposals.map((p) => (p.householdId === householdId && p.status === "open" && p.fromId === userId ? { ...p, status: "withdrawn" as const, closedAt: now } : p)),
+    // An offer they made or accepted that was not finished is closed, with its record kept: nobody can accept it, and
+    // nobody is left waiting on someone who has gone. Settled offers are history and stay exactly as they were.
+    offers: s.offers.map((o) => {
+      if (o.householdId !== householdId || o.closedAt || (o.fromId !== userId && o.takenBy !== userId) || offerState(o) === "settled") return o;
+      return {
+        ...o,
+        closedAt: now,
+        closedBecause: "departed" as const,
+        negotiations: o.negotiations.map((n) => (n.decision ? n : { ...n, decision: "withdrawn" as const, responderId: userId, decidedAt: now })),
+      };
+    }),
   };
   for (const p of next.proposals.filter((x) => x.householdId === householdId && x.status === "open")) next = settleProposal(next, p.id, now);
   return next;

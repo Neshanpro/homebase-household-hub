@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AccessibilityInfo, AppState, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, AppState, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Text } from "@/components/hb/Text";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,

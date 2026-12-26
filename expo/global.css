@@ -18,8 +18,8 @@
     --secondary: 233 236 242;
     --secondary-foreground: 32 38 56;
     --muted: 233 236 242;
-    --muted-foreground: 113 128 150;
-    --label: 88 101 124;
+    --muted-foreground: 95 107 130;
+    --label: 86 97 120;
     --destructive: 185 76 76;
     --destructive-foreground: 255 255 255;
     --border: 228 232 239;
@@ -29,6 +29,8 @@
     --coral-ink: 190 96 62;
     --success: 47 128 106;
     --warning: 181 121 62;
+    --peach: 253 238 230;
+    --peach-foreground: 74 36 22;
   }
 
   .dark:root {
@@ -54,6 +56,8 @@
     --coral-ink: 240 161 132;
     --success: 108 194 168;
     --warning: 217 162 104;
+    --peach: 51 36 31;
+    --peach-foreground: 246 223 212;
   }
 }
 

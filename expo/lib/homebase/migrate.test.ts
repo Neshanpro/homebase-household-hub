@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import * as L from "./logic";
 import { migrate } from "./migrate";
-import { seed } from "./seed";
+import { seed } from "./fixture";
 
 const NOW = new Date(2026, 11, 25, 15, 0).getTime();
 const DAY = "2026-12-25";
@@ -45,7 +45,7 @@ describe("data saved by an earlier version", () => {
   test("the first version's data is all kept, with stated defaults for what is new", () => {
     const old = v1();
     const s = migrate(JSON.parse(JSON.stringify(old)))!;
-    expect(s.v).toBe(4);
+    expect(s.v).toBe(5);
     expect(s.users).toEqual(old.users);
     expect(s.households).toEqual(old.households);
     expect(s.memberships).toEqual(old.memberships);
@@ -98,7 +98,7 @@ describe("data saved by an earlier version", () => {
       commitments: base.commitments.map((c: Record<string, unknown>) => ({ ...c, events: undefined })),
     };
     const s = migrate(JSON.parse(JSON.stringify(v2)))!;
-    expect(s.v).toBe(4);
+    expect(s.v).toBe(5);
     for (const key of ["users", "households", "memberships", "templates", "thanks", "agreements", "proposals"] as const) expect(s[key]).toEqual(base[key]);
     expect(s.tasks.length).toBe(base.tasks.length);
     expect(s.tasks.filter((t) => t.doneAt).length).toBe(base.tasks.filter((t: { doneAt?: number }) => t.doneAt).length);
@@ -124,8 +124,8 @@ describe("data saved by an earlier version", () => {
     const base = JSON.parse(JSON.stringify(seed(NOW)));
     const v3 = { ...base, v: 3, offers: base.offers.map((o: { disputes: { responses: Record<string, unknown>[] }[] }) => ({ ...o, disputes: o.disputes.map((d) => ({ ...d, responses: d.responses.map(({ outcome: _o, ...r }) => r) })) })) };
     const s = migrate(JSON.parse(JSON.stringify(v3)))!;
-    expect(s.v).toBe(4);
-    expect(s).toEqual({ ...base, v: 4 });
+    expect(s.v).toBe(5);
+    expect(s).toEqual({ ...base, v: 5 });
     expect(L.openDispute(s.offers.find((o) => o.id === "o-11")!)!.responses).toEqual([{ userId: "u-bea", at: expect.any(Number), outcome: "received" }]);
   });
 

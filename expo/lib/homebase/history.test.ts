@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { repeatLabel } from "./format";
 import { commitmentHistory, offerHistory, originalAssignment, taskHistory } from "./history";
 import * as L from "./logic";
-import { CALDER, ME, seed } from "./seed";
+import { CALDER, ME, seed } from "./fixture";
 import type { State } from "./types";
 
 const NOW = new Date(2026, 11, 25, 15, 0).getTime();

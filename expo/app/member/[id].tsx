@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "@/components/hb/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Appreciate, Avatar, Icon, Line, SectionTitle, Status } from "@/components/hb/ui";

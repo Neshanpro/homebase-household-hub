@@ -1,405 +1,145 @@
+import { Image } from "expo-image";
 import { router } from "expo-router";
-import type { ReactNode } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import Animated from "react-native-reanimated";
+import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Answer, Appreciate, Avatar, Check, Icon, Line, NoHouse, Plate, SectionTitle, Status, useTabBottom } from "@/components/hb/ui";
+import { openAdd, openTask, useTaskActions } from "@/components/hb/actions";
+import { Text } from "@/components/hb/Text";
+import { Card, Check, Icon, Line, Menu, NavRow, NoHouse, useTabBottom } from "@/components/hb/ui";
 import { Button } from "@/components/ui/Button";
-import { useToast } from "@/components/ui/Toast";
 import { success, tick } from "@/lib/haptics";
-import { ago, firstName, longDate, nearDay, repeatLabel, soft } from "@/lib/homebase/format";
+import { firstName, greeting } from "@/lib/homebase/format";
 import { useHouse } from "@/lib/homebase/hooks";
 import * as L from "@/lib/homebase/logic";
+import { plantPicture } from "@/lib/homebase/pictures";
 import { act } from "@/lib/homebase/store";
-import type { State, User } from "@/lib/homebase/types";
 import { readable } from "@/lib/layout";
-import { useEntrance } from "@/lib/motion";
-import { useDepth, useThemeColors } from "@/lib/theme";
+import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
-const count = (n: number) => COUNT[n] ?? String(n);
-
-/** One thing waiting for your answer: who it is with, what it is, and how to answer. */
-function Ask({ user, title, detail, children, onPress }: { user: User; title: string; detail: string; children?: ReactNode; onPress?: () => void }) {
-  const body = (
-    <>
-      <Avatar user={user} />
-      <View className="flex-1 gap-inline">
-        <Text className="text-[13px] leading-[18px] text-label">{detail}</Text>
-        <Text className="text-[17px] leading-[22px] text-foreground">{title}</Text>
-        {children ? <View className="pt-stack">{children}</View> : null}
-      </View>
-      {onPress ? <Icon name="chevron.right" size={20} /> : null}
-    </>
-  );
-  if (onPress) {
-    return (
-      <Pressable accessibilityRole="button" onPress={onPress} className="min-h-[64px] flex-row items-center gap-item px-inset py-item active:opacity-60">
-        {body}
-      </Pressable>
-    );
-  }
-  return <View className="flex-row gap-item px-inset py-inset">{body}</View>;
-}
-
 export default function Today() {
-  const { s, me, household, hid, today, now } = useHouse();
+  const { s, me, household, hid, today, now, members } = useHouse();
   const insets = useSafeAreaInsets();
   const bottom = useTabBottom();
   const c = useThemeColors();
-  const depth = useDepth();
-  const toast = useToast();
-  const enter = useEntrance("today");
+  const taskActions = useTaskActions();
 
   if (!household) return <NoHouse />;
 
-  const user = (id: string) => s.users.find((u) => u.id === id)!;
-  const first = (id: string) => firstName(user(id).name);
-  const tasks = L.scoped(s.tasks, hid).filter((t) => t.status === "agreed");
-  const todays = tasks.filter((t) => t.day === today);
-  const mine = todays.filter((t) => t.assigneeId === me.id);
-  const others = todays.filter((t) => t.assigneeId !== me.id);
+  const mine = L.scoped(s.tasks, hid).filter((t) => t.status === "agreed" && t.day === today && t.assigneeId === me.id);
   const left = mine.filter((t) => !t.doneAt).length;
-  // The house's day as one thing: how much of today is done, by everyone together. Nobody is counted separately.
-  const doneToday = todays.filter((t) => t.doneAt).length;
-  const coming = tasks
-    .filter((t) => t.assigneeId === me.id && t.day > today && !t.doneAt)
-    .sort((a, b) => a.day.localeCompare(b.day))
-    .slice(0, 2);
-  const template = (id?: string) => (id ? s.templates.find((t) => t.id === id) : undefined);
-  const promises = L.scoped(s.commitments, hid)
-    .filter((p) => p.userId === me.id && !p.keptAt && !p.missedAt)
-    .sort((a, b) => a.due.localeCompare(b.due));
   const waiting = L.waitingOn(s, hid, me.id);
-  const open = L.scoped(s.offers, hid)
-    .filter((o) => !o.takenBy && o.fromId !== me.id)
-    .slice(0, 3);
-  // Offers you accepted and still have to carry out.
-  const agreed = L.scoped(s.offers, hid).filter((o) => o.takenBy === me.id && L.offerState(o) === "accepted");
-  const thanks = L.scoped(s.thanks, hid).sort((a, b) => b.at - a.at)[0];
-
-  const headline = mine.length === 0 ? "Nothing is yours today." : left === 0 ? "Your day is done." : `${count(left)} ${left === 1 ? "thing" : "things"} left for you today.`;
-  // The house's day in one plain sentence, said once.
-  const sub = todays.length === 0 ? undefined : doneToday === todays.length ? "Everything for today is done across the house." : `${count(doneToday)} of ${count(todays.length).toLowerCase()} done across the house so far.`;
-
-  const change = (message: string, fn: (x: State) => State) => {
-    tick();
-    const { undo } = act(fn);
-    toast.show({ message, action: { label: "Undo", onPress: undo } });
-  };
-
-  // An answer given to someone else goes on the record as it is: it is not offered an Undo that would erase it.
-  const record = (message: string, fn: (x: State) => State, _firm?: boolean) => {
-    tick();
-    if (act(fn).changed) toast.show({ message });
-  };
-  const empty = todays.length === 0 && promises.length === 0 && open.length === 0 && waiting.length === 0 && coming.length === 0 && !thanks;
+  // The latest thank-you in the house, one addressed to me first.
+  const thanks = L.scoped(s.thanks, hid).sort((a, b) => Number(b.toId === me.id) - Number(a.toId === me.id) || b.at - a.at)[0];
+  const from = thanks ? s.users.find((u) => u.id === thanks.fromId) : undefined;
 
   return (
     <View className="flex-1 bg-background">
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: bottom }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 4, paddingBottom: bottom }} showsVerticalScrollIndicator={false}>
         <View style={readable}>
+          <View className="h-[48px] flex-row items-center justify-between pl-margin pr-[8px]">
+            <View className="flex-row items-center gap-stack" accessible accessibilityLabel="Homebase">
+              <Icon name="house.fill" size={22} color={c.primary} />
+              <Text className="font-display-heavy text-[17px] leading-[22px] text-primary" style={{ letterSpacing: 1.2 }}>
+                HOMEBASE
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={waiting.length ? `Needs your reply, ${waiting.length}` : "Needs your reply"}
+              onPress={() => router.push("/replies")}
+              className="h-[44px] w-[44px] items-center justify-center active:opacity-60"
+            >
+              <Icon name="bell" size={24} color={c.foreground} />
+              {waiting.length ? <View className="absolute right-[10px] top-[9px] h-[9px] w-[9px] rounded-full bg-coral" style={{ borderWidth: 1.5, borderColor: c.background }} /> : null}
+            </Pressable>
+          </View>
+
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${household.number} ${household.name}. Change household`}
+            accessibilityLabel={`${household.name}, ${members.length} ${members.length === 1 ? "member" : "members"}. Switch household`}
             onPress={() => router.push("/households")}
-            className="min-h-[56px] flex-row items-center gap-item px-margin active:opacity-70"
+            className="min-h-[44px] flex-row items-center gap-inline self-start px-margin active:opacity-60"
           >
-            <Plate number={household.number} size={40} />
-            <View className="flex-1">
-              <Text className="font-display-semi text-[17px] leading-[22px] text-foreground">{household.name}</Text>
-              <Text className="text-[13px] leading-[18px] text-label">{longDate(today)}</Text>
-            </View>
-            <Icon name="chevron.down" size={22} />
+            <Text className="text-[15px] font-semibold leading-[20px] text-foreground">{household.name}</Text>
+            <Text className="text-[15px] leading-[20px] text-muted-foreground">
+              · {members.length} {members.length === 1 ? "member" : "members"}
+            </Text>
+            <Icon name="chevron.down" size={18} />
           </Pressable>
 
-          <Animated.View entering={enter(0)}>
-            <View className="gap-inline px-margin pb-stack pt-inset">
-              <Text accessibilityRole="header" className="font-display-heavy text-[28px] leading-[34px] text-primary">
-                {headline}
+          <View>
+            {/* The plant leans in from the right edge, behind nothing that can be pressed. */}
+            <Image source={plantPicture} contentFit="contain" accessible={false} style={{ position: "absolute", right: -34, top: -18, width: 150, height: 210 }} />
+            <View className="gap-stack pb-group pl-margin pr-[128px] pt-item">
+              <Text accessibilityRole="header" className="font-display-heavy text-[32px] leading-[38px] text-foreground">
+                {greeting(now)},{"\n"}
+                {firstName(me.name)}
               </Text>
-              {sub ? <Text className="text-[15px] leading-[21px] text-muted-foreground">{sub}</Text> : null}
+              <Text className="text-[15px] leading-[21px] text-muted-foreground">A few things to keep the home running smoothly today.</Text>
             </View>
-          </Animated.View>
+          </View>
 
-          {mine.length > 0 ? (
-            <Animated.View entering={enter(1)}>
-              <SectionTitle className="mt-inset">Your part today</SectionTitle>
-              {mine.map((t, i) => {
-                const tpl = template(t.templateId);
-                return (
-                  <View key={t.id}>
-                    {i ? <Line inset={20 + 44 + 4} /> : null}
-                    <View className="min-h-[60px] flex-row items-center gap-inline pl-[10px] pr-margin">
-                      <Check
-                        done={Boolean(t.doneAt)}
-                        label={t.title}
-                        onPress={() => {
-                          tick();
-                          act((st) => L.toggleTask(st, t.id, me.id, Date.now()));
-                          if (!t.doneAt && left === 1) success();
-                        }}
-                      />
-                      <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}. Open its history`} onPress={() => router.push({ pathname: "/task/[id]", params: { id: t.id } })} className="min-h-[60px] flex-1 flex-row items-center gap-item active:opacity-60">
-                        <View className="flex-1">
-                          <Text className={cn("text-[17px] leading-[22px]", t.doneAt ? "text-muted-foreground" : "text-foreground")} style={{ textDecorationLine: t.doneAt ? "line-through" : "none" }}>
-                            {t.title}
-                          </Text>
-                          {tpl && !t.doneAt ? <Text className="text-[13px] leading-[18px] text-label">{repeatLabel(tpl.repeat, tpl.startDay)}</Text> : null}
-                        </View>
-                        <Icon name="chevron.right" size={18} />
-                      </Pressable>
-                    </View>
-                  </View>
-                );
-              })}
-            </Animated.View>
-          ) : null}
-
-          {waiting.length > 0 ? (
-            <>
-              <SectionTitle>Waiting on you</SectionTitle>
-              <View className="mx-inset rounded-card bg-card" style={depth}>
-              {waiting.map((w, i) => (
-                <View key={w.key}>
-                  {i ? <Line inset={16 + 36 + 12} /> : null}
-                  {w.kind === "task" ? (
-                    <Ask user={user(w.task.proposedBy)} detail={`${first(w.task.proposedBy)} suggests this for you, ${soft(nearDay(w.task.day, today))}`} title={w.task.title}>
-                      <Answer
-                        subject={w.task.title}
-                        yes="Accept"
-                        no="Not now"
-                        onYes={() => change("It's yours. Thank you.", (x) => L.answerTask(x, w.task.id, me.id, true))}
-                        onNo={() => change(`${first(w.task.proposedBy)} will see you can't take it`, (x) => L.answerTask(x, w.task.id, me.id, false))}
-                      />
-                    </Ask>
-                  ) : w.kind === "handover" ? (
-                    <Ask user={user(w.task.assigneeId)} detail={`${first(w.task.assigneeId)} asks you to take this over, ${soft(nearDay(w.task.day, today))}`} title={w.task.title}>
-                      <Answer
-                        subject={w.task.title}
-                        yes="Take it"
-                        no="Not now"
-                        onYes={() => record("It's yours now", (x) => L.answerHandover(x, w.task.id, me.id, true, Date.now()))}
-                        onNo={() => record(`It stays with ${first(w.task.assigneeId)}`, (x) => L.answerHandover(x, w.task.id, me.id, false, Date.now()))}
-                      />
-                    </Ask>
-                  ) : w.kind === "template" ? (
-                    <Ask
-                      user={user(w.template.proposedBy)}
-                      detail={`${first(w.template.proposedBy)} proposes you take this on, ${soft(repeatLabel(w.template.repeat, w.template.startDay))}`}
-                      title={w.template.title}
-                    >
-                      <Answer
-                        subject={w.template.title}
-                        yes="Agree"
-                        no="Not now"
-                        onYes={() => change("Agreed. It's in your week from now on.", (x) => L.answerTemplate(x, w.template.id, me.id, true, Date.now()))}
-                        onNo={() => change("Declined. Nothing was scheduled.", (x) => L.answerTemplate(x, w.template.id, me.id, false, Date.now()))}
-                      />
-                    </Ask>
-                  ) : w.kind === "newday" ? (
-                    <Ask
-                      user={user(w.commitment.userId)}
-                      detail={`${first(w.commitment.userId)} asks to move a promise to ${soft(nearDay(w.commitment.renegotiation?.due ?? w.commitment.due, today))}`}
-                      title={w.commitment.text}
-                    >
-                      <Answer
-                        subject={w.commitment.text}
-                        yes="That's fine"
-                        no="I don't agree"
-                        onYes={() => record("Moved", (x) => L.answerCommitmentChange(x, w.commitment.id, me.id, true, Date.now()))}
-                        onNo={() => record("Marked as not agreed", (x) => L.answerCommitmentChange(x, w.commitment.id, me.id, false, Date.now()))}
-                      />
-                    </Ask>
-                  ) : w.kind === "proposal" ? (
-                    <Ask
-                      user={user(w.proposal.fromId)}
-                      detail={`${first(w.proposal.fromId)} proposes ${w.proposal.clauseId ? "a change to the agreement" : "an addition to the agreement"}`}
-                      title={w.proposal.title}
-                      onPress={() => router.push({ pathname: "/proposal/[id]", params: { id: w.proposal.id } })}
-                    />
-                  ) : w.kind === "sign" ? (
-                    <Ask user={me} detail="The agreement is waiting for your approval" title={`Version ${w.agreement.version}`} onPress={() => router.push("/agreement")} />
-                  ) : (
-                    <Ask
-                      user={user(w.offer.fromId === me.id ? (w.offer.takenBy ?? me.id) : w.offer.fromId)}
-                      detail={
-                        w.kind === "terms"
-                          ? `${first(L.pendingNegotiation(w.offer)?.byId ?? w.offer.fromId)} asks to change what you agreed`
-                          : w.kind === "reward"
-                            ? `${first(w.offer.takenBy ?? me.id)} did the task. Your part: ${w.offer.reward}`
-                            : w.kind === "receipt"
-                              ? `${first(w.offer.fromId)} says you've had: ${w.offer.reward}`
-                              : "You two don't agree on this yet"
-                      }
-                      title={w.offer.title}
-                      onPress={() => router.push({ pathname: "/offer/[id]", params: { id: w.offer.id } })}
-                    />
-                  )}
-                </View>
-              ))}
+          <View className="mb-stack flex-row items-end justify-between px-margin">
+            <Text accessibilityRole="header" className="font-display text-[22px] leading-[28px] text-foreground">
+              Today
+            </Text>
+            <Text className="text-[15px] leading-[22px] text-muted-foreground" accessibilityLabel={`${mine.length} for you today, ${left} left`}>
+              {mine.length}
+            </Text>
+          </View>
+          <Card>
+            {mine.length === 0 ? (
+              <View className="items-start gap-item p-inset">
+                <Text className="text-[15px] leading-[21px] text-muted-foreground">Nothing is yours today.</Text>
+                <Button variant="tinted" onPress={() => openAdd("duty", { day: today })}>
+                  Add a responsibility
+                </Button>
               </View>
-            </>
-          ) : null}
-
-          {promises.length > 0 || agreed.length > 0 ? (
-            <>
-              <SectionTitle>Your promises</SectionTitle>
-              {promises.map((p, i) => {
-                const st = L.commitmentState(p, today);
-                return (
-                  <View key={p.id}>
-                    {i ? <Line inset={20 + 44 + 4} /> : null}
-                    <View className="min-h-[60px] flex-row items-center gap-inline pl-[10px] pr-margin">
-                      <Check
-                        done={false}
-                        label={`Kept: ${p.text}`}
-                        onPress={() => {
-                          tick();
-                          const { undo } = act((x) => L.setCommitmentKept(x, p.id, me.id, true, Date.now()));
-                          toast.show({ message: "Promise kept", action: { label: "Undo", onPress: undo } });
-                        }}
-                      />
-                      <Pressable accessibilityRole="button" accessibilityLabel={`${p.text}. Open its history`} onPress={() => router.push({ pathname: "/promise/[id]", params: { id: p.id } })} className="min-h-[60px] flex-1 justify-center active:opacity-60">
-                        <Text className="text-[17px] leading-[22px] text-foreground">{p.text}</Text>
-                      </Pressable>
-                      {st === "overdue" ? <Status tone="warning">Overdue</Status> : st === "disputed" ? <Status tone="warning">Disputed</Status> : st === "renegotiation" ? <Status tone="accent">New day asked</Status> : <Text className="text-[15px] text-muted-foreground">{nearDay(p.due, today)}</Text>}
-                    </View>
-                  </View>
-                );
-              })}
-              {agreed.map((o, i) => (
-                <View key={o.id}>
-                  {i || promises.length ? <Line inset={20 + 44 + 4} /> : null}
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => router.push({ pathname: "/offer/[id]", params: { id: o.id } })}
-                    className="min-h-[60px] flex-row items-center gap-item py-stack pl-[14px] pr-margin active:bg-secondary"
-                  >
-                    <Avatar user={user(o.fromId)} />
-                    <View className="flex-1">
-                      <Text className="text-[17px] leading-[22px] text-foreground">{o.title}</Text>
-                      <Text className="text-[13px] leading-[18px] text-label">
-                        Agreed with {first(o.fromId)}
-                        {o.deadline ? `, by ${soft(nearDay(o.deadline, today))}` : ""}
-                      </Text>
-                    </View>
-                    <Icon name="chevron.right" size={20} />
+            ) : null}
+            {mine.map((t, i) => (
+              <View key={t.id}>
+                {i ? <Line inset={16 + 44} /> : null}
+                <View className="min-h-[64px] flex-row items-center pl-[6px] pr-[2px]">
+                  <Check
+                    done={Boolean(t.doneAt)}
+                    label={t.title}
+                    onPress={() => {
+                      tick();
+                      act((st) => L.toggleTask(st, t.id, me.id, Date.now()));
+                      if (!t.doneAt && left === 1) success();
+                    }}
+                  />
+                  <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}. Open its history`} onPress={() => openTask(t.id)} className="min-h-[64px] flex-1 justify-center pl-inline active:opacity-60">
+                    <Text className={cn("text-[17px] leading-[22px]", t.doneAt ? "text-muted-foreground" : "font-semibold text-foreground")}>{t.title}</Text>
+                    <Text className="text-[13px] leading-[18px] text-label">{t.doneAt ? "Today" : "Your turn · Today"}</Text>
                   </Pressable>
-                </View>
-              ))}
-            </>
-          ) : null}
-
-          {coming.length > 0 ? (
-            <>
-              <SectionTitle>Coming up</SectionTitle>
-              {coming.map((t, i) => (
-                <View key={t.id}>
-                  {i ? <Line /> : null}
-                  <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}, ${nearDay(t.day, today)}. Open its history`} onPress={() => router.push({ pathname: "/task/[id]", params: { id: t.id } })} className="min-h-[52px] flex-row items-center gap-item px-margin active:bg-secondary">
-                    <Text className="flex-1 text-[17px] leading-[22px] text-foreground">{t.title}</Text>
-                    <Text className="text-[15px] text-muted-foreground">{nearDay(t.day, today)}</Text>
-                  </Pressable>
-                </View>
-              ))}
-            </>
-          ) : null}
-
-          {others.length > 0 ? (
-            <>
-              <SectionTitle>Around the house today</SectionTitle>
-              {others.map((t, i) => (
-                <View key={t.id}>
-                  {i ? <Line inset={20 + 36 + 12} /> : null}
-                  <View className="flex-row items-center pr-[8px]">
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => router.push({ pathname: "/member/[id]", params: { id: t.assigneeId } })}
-                      className="min-h-[56px] flex-1 flex-row items-center gap-item pl-margin active:bg-secondary"
-                    >
-                      <Avatar user={user(t.assigneeId)} />
-                      <Text className={cn("flex-1 text-[17px] leading-[22px]", t.doneAt ? "text-muted-foreground" : "text-foreground")}>{t.title}</Text>
-                    </Pressable>
-                    {t.doneAt ? (
-                      <Appreciate
-                        on={Boolean(t.appreciatedBy?.includes(me.id))}
-                        label={`Appreciate ${first(t.assigneeId)} for ${t.title}`}
-                        onPress={() => {
-                          tick();
-                          act((st) => L.toggleAppreciation(st, t.id, me.id));
-                        }}
-                      />
-                    ) : (
-                      <View className="w-[12px]" />
-                    )}
-                  </View>
-                </View>
-              ))}
-            </>
-          ) : null}
-
-          {open.length > 0 ? (
-            <>
-              <SectionTitle
-                action={
-                  <Button variant="ghost" accessibilityLabel="See all offers" onPress={() => router.push("/offers")}>
-                    See all
-                  </Button>
-                }
-              >
-                Someone needs a hand
-              </SectionTitle>
-              {open.map((o, i) => (
-                <View key={o.id}>
-                  {i ? <Line inset={20 + 36 + 12} /> : null}
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => router.push({ pathname: "/offer/[id]", params: { id: o.id } })}
-                    className="min-h-[64px] flex-row items-center gap-item px-margin py-item active:bg-secondary"
-                  >
-                    <Avatar user={user(o.fromId)} />
-                    <View className="flex-1 gap-inline">
-                      <Text className="text-[17px] leading-[22px] text-foreground">{o.title}</Text>
-                      <Text className="text-[15px] leading-[20px] text-muted-foreground">{o.reward ? `In return: ${o.reward}` : "A favour, nothing in return"}</Text>
-                    </View>
-                    <Icon name="chevron.right" size={20} />
-                  </Pressable>
-                </View>
-              ))}
-            </>
-          ) : null}
-
-          {thanks ? (
-            <>
-              <SectionTitle
-                action={
-                  <Button variant="ghost" onPress={() => router.push({ pathname: "/add", params: { kind: "thanks" } })}>
-                    Say thanks
-                  </Button>
-                }
-              >
-                Noticed lately
-              </SectionTitle>
-              <View className="flex-row gap-item px-margin py-stack">
-                <Icon name="heart.fill" size={20} color={c.coralInk} />
-                <View className="flex-1 gap-inline">
-                  <Text className="text-[17px] leading-[24px] text-foreground">{thanks.message}</Text>
-                  <Text className="text-[13px] leading-[18px] text-label">
-                    {thanks.fromId === me.id ? "You" : first(thanks.fromId)} to {thanks.toId === me.id ? "you" : first(thanks.toId)}, {soft(ago(thanks.at, now))}
-                  </Text>
+                  <Menu label={`More for ${t.title}`} actions={taskActions(t)} color={c.mutedForeground} />
                 </View>
               </View>
-            </>
-          ) : null}
+            ))}
+          </Card>
 
-          {empty ? (
-            <View className="items-center gap-item px-margin pt-pause">
-              <Text className="text-center text-[15px] leading-[21px] text-muted-foreground">Responsibilities, promises and offers for this household will show here.</Text>
-              <Button onPress={() => router.push({ pathname: "/add", params: { kind: "duty" } })}>Add a responsibility</Button>
-            </View>
+          <Card className="mt-item">
+            <NavRow icon="bubble.left" label="Needs your reply" detail={waiting.length ? String(waiting.length) : undefined} sub={waiting.length ? undefined : "Nothing is waiting for you"} onPress={() => router.push("/replies")} />
+          </Card>
+
+          {thanks && from ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Appreciation. ${thanks.fromId === me.id ? "You" : firstName(from.name)}: ${thanks.message}`}
+              onPress={() => router.push("/appreciation")}
+              className="mx-inset mt-item flex-row gap-item rounded-card bg-peach p-inset active:opacity-80"
+            >
+              <Icon name="heart.fill" size={22} color={c.coralInk} />
+              <View className="flex-1 gap-inline">
+                <Text className="text-[13px] font-bold leading-[18px] text-peach-foreground">Appreciation</Text>
+                <Text className="text-[17px] leading-[23px] text-peach-foreground">
+                  <Text className="text-[17px] font-bold leading-[23px] text-peach-foreground">{thanks.fromId === me.id ? "You" : firstName(from.name)}: </Text>
+                  {thanks.message}
+                </Text>
+              </View>
+            </Pressable>
           ) : null}
         </View>
       </ScrollView>

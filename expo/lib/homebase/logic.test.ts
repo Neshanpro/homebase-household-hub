@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as L from "./logic";
-import { BAKERY, CALDER, FENWICK, ME, seed } from "./seed";
+import { BAKERY, CALDER, FENWICK, ME, seed } from "./fixture";
 import type { State } from "./types";
 
 const NOW = new Date(2026, 11, 25, 15, 0).getTime();

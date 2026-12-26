@@ -1,4 +1,6 @@
-import { Text as RNText, type TextProps as RNTextProps } from "react-native";
+import type { TextProps as RNTextProps } from "react-native";
+
+import { Text as RNText } from "@/components/hb/Text";
 
 import { cn } from "@/lib/utils";
 

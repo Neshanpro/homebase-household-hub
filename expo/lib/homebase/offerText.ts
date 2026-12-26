@@ -4,6 +4,7 @@ import type { CommitmentState, OfferState } from "./logic";
 
 /** One name and one mark per offer state, wherever an offer is shown. */
 export const OFFER_STATE: Record<OfferState, { label: string; tone: Tone }> = {
+  closed: { label: "Closed", tone: "neutral" },
   open: { label: "Open", tone: "accent" },
   accepted: { label: "Accepted", tone: "neutral" },
   rewardDue: { label: "Reward outstanding", tone: "warning" },

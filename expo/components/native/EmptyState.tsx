@@ -1,5 +1,6 @@
 import { type SFSymbol, SymbolView } from "expo-symbols";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/hb/Text";
 
 import { Button } from "@/components/ui/Button";
 import { symbolProps } from "@/lib/symbols";

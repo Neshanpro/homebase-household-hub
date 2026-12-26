@@ -29,6 +29,18 @@ export function shortDay(key: string): string {
   return `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
 }
 
+/** "Sat, 27 Dec": a day as a heading or a deadline. */
+export function dayHeading(key: string): string {
+  const d = keyToDate(key);
+  return `${WEEKDAYS[d.getDay()].slice(0, 3)}, ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
+}
+
+/** "Good morning", "Good afternoon" or "Good evening", by the hour on the phone. */
+export function greeting(now: number): string {
+  const h = new Date(now).getHours();
+  return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+}
+
 /** "27 Dec, 14:05": the moment something was recorded. */
 export function stamp(at: number): string {
   const d = new Date(at);
@@ -65,7 +77,8 @@ export function monthYear(at: number): string {
   return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-export const houseLabel = (h: Household) => `${h.number} ${h.name}`;
+/** "14 Calder Street", or just the name for a household known by its name alone. */
+export const houseLabel = (h: Household) => (h.number ? `${h.number} ${h.name}` : h.name);
 export const firstName = (name: string) => name.split(" ")[0];
 
 const list = (parts: string[]) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`);

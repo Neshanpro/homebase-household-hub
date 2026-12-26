@@ -26,8 +26,8 @@ export const palette = {
     secondary: "#e9ecf2",
     secondaryForeground: "#202638",
     muted: "#e9ecf2",
-    mutedForeground: "#718096",
-    label: "#58657c",
+    mutedForeground: "#5f6b82",
+    label: "#566178",
     destructive: "#b94c4c",
     destructiveForeground: "#ffffff",
     border: "#e4e8ef",
@@ -37,6 +37,8 @@ export const palette = {
     coralInk: "#be603e",
     success: "#2f806a",
     warning: "#b5793e",
+    peach: "#fdeee6",
+    peachForeground: "#4a2416",
   },
   dark: {
     background: "#11141e",
@@ -61,6 +63,8 @@ export const palette = {
     coralInk: "#f0a184",
     success: "#6cc2a8",
     warning: "#d9a268",
+    peach: "#33241f",
+    peachForeground: "#f6dfd4",
   },
 } as const;
 
@@ -107,11 +111,12 @@ export const navigationThemes: Record<ColorScheme, Theme> = {
   dark: navigationTheme("dark", DarkTheme),
 };
 
-// The display face, for headings and numerals; reading text stays the system face.
-export const display = { semibold: "Gabarito_600SemiBold", bold: "Gabarito_700Bold", heavy: "Gabarito_800ExtraBold" } as const;
+// One face for everything, Figtree: `font` for reading text by weight, `display` (the same face) for headings and numerals.
+export const font = { regular: "Figtree_400Regular", medium: "Figtree_500Medium", semibold: "Figtree_600SemiBold", bold: "Figtree_700Bold", heavy: "Figtree_800ExtraBold" } as const;
+export const display = { semibold: font.semibold, bold: font.bold, heavy: font.heavy } as const;
 
-/** The edge of a panel that holds one object (an offer, a proposal): a hairline of the ink, no shadow. */
+/** A soft card: a hairline of the ink and, in light, a very soft shadow under it. */
 export function useDepth() {
   const dark = useAppColorScheme() === "dark";
-  return { borderWidth: hairline, borderColor: dark ? "rgba(255,255,255,0.10)" : "rgba(32,38,56,0.10)" };
+  return { borderWidth: hairline, borderColor: dark ? "rgba(255,255,255,0.10)" : "rgba(32,38,56,0.08)", boxShadow: dark ? undefined : "0 1px 3px rgba(22,32,64,0.06)" };
 }

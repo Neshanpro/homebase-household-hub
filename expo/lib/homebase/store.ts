@@ -4,13 +4,16 @@ import { useSyncExternalStore } from "react";
 import * as logic from "./logic";
 import { migrate } from "./migrate";
 import { seed } from "./seed";
+import { applyWithUndo } from "./undo";
 import type { State } from "./types";
 
 // Example data kept on this phone only. A backend replaces this file: screens read through the hooks
 // below and change things through `act`, so nothing else knows where the data lives.
-const KEY = "homebase.state.v5";
-/** Where earlier versions of the app saved, newest first. They are read, never written or removed. */
-const OLDER = ["homebase.state.v4", "homebase.state.v3"];
+// A new place from this version on: the app starts from the current examples, and whatever earlier versions saved
+// (homebase.state.v5, v4, v3) is left on the phone exactly as it was, neither read nor written.
+const KEY = "homebase.state.v6";
+/** Places a later version may read older data from, newest first. They are read, never written or removed. */
+const OLDER: string[] = [];
 /** Saved data that could not be read is copied here, untouched, before anything else is saved. */
 const UNREADABLE = "homebase.unreadable";
 
@@ -90,15 +93,24 @@ export function getState(): State {
   return state;
 }
 
+let staleUndo: () => void = () => {};
+/** What to do when an Undo is pressed after something else has changed (the app shows a short message). */
+export function onStaleUndo(notify: () => void) {
+  staleUndo = notify;
+}
+
 /**
- * Applies a rule from `logic`. Returns whether it changed anything, and a function that puts things back
- * as they were (for an Undo).
+ * Applies a rule from `logic`. Returns whether it changed anything, and an Undo for that change alone: it works
+ * only while nothing else has changed since, and otherwise leaves everything as it is.
  */
 export function act(change: (s: State) => State): { changed: boolean; undo: () => void } {
-  const before = state;
-  const next = change(state);
-  set(next);
-  return { changed: next !== before, undo: () => set(before) };
+  const { changed, undo } = applyWithUndo(read, set, change);
+  return {
+    changed,
+    undo: () => {
+      if (!undo()) staleUndo();
+    },
+  };
 }
 
 /**
@@ -108,6 +120,12 @@ export function act(change: (s: State) => State): { changed: boolean; undo: () =
 export function syncDay(today: string) {
   if (storage !== "ready") return;
   set(logic.materialise(state, today));
+}
+
+/** The same, up to a later day, for when someone looks at a week further ahead than is usually kept made. */
+export function syncThrough(today: string, day: string) {
+  if (storage !== "ready") return;
+  set(logic.materialise(state, today, day));
 }
 
 /** Tries reading the saved data again, for when the phone's storage was only briefly unavailable. */

@@ -186,6 +186,16 @@ export interface Offer extends OfferTerms {
   renegotiatedAt?: number;
   /** Every disagreement, oldest first. The one without `resolvedAt` is open. */
   disputes: OfferDispute[];
+  /** Closed without being carried out, because one of its two people is no longer in the household. The record stays. */
+  closedAt?: number;
+  closedBecause?: "departed";
+}
+
+/** One member's own mark on an offer: saved for later, or put aside. Nobody else sees it and it changes nothing about the offer. */
+export interface OfferMark {
+  offerId: string;
+  userId: string;
+  kind: "saved" | "hidden";
 }
 
 /** One thing that happened to a promise. The list is only ever added to. */
@@ -271,7 +281,7 @@ export interface Agreement {
 }
 
 export interface State {
-  v: 4;
+  v: 5;
   meId: string;
   activeHouseholdId: string | null;
   users: User[];
@@ -282,6 +292,8 @@ export interface State {
   /** Append-only record of handover and move requests. */
   taskChanges: TaskChange[];
   offers: Offer[];
+  /** Members' own saved and put-aside marks on offers. */
+  offerMarks: OfferMark[];
   commitments: Commitment[];
   thanks: Thanks[];
   agreements: Agreement[];

@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, View } from "react-native";
+import { Text } from "@/components/hb/Text";
 
 import { Icon, Lede, Line, NoHouse, Pair, Status, useTabBottom } from "@/components/hb/ui";
 import { HeaderActions, SegmentedControl } from "@/components/native";

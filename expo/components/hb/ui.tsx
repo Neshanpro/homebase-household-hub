@@ -1,26 +1,38 @@
+import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
+import type { NativeStackHeaderProps } from "expo-router/native-stack";
 import { type SFSymbol, SymbolView } from "expo-symbols";
-import { type ReactNode, useEffect } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Modal, Pressable, StyleSheet, useWindowDimensions, View, type ViewInstance } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useTabBarClearance } from "@/components/floating-tab-bar";
-import { EmptyState, platformStackOptions } from "@/components/native";
+import { Text } from "@/components/hb/Text";
+import { EmptyState } from "@/components/native";
 import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/ui/Toast";
+import { tick } from "@/lib/haptics";
+import { stamp } from "@/lib/homebase/format";
+import { portraitOf } from "@/lib/homebase/pictures";
+import { act } from "@/lib/homebase/store";
+import type { State, User } from "@/lib/homebase/types";
 import { useReduceMotion } from "@/lib/motion";
 import { symbolProps } from "@/lib/symbols";
+import { useToastClearance } from "@/lib/toast-clearance";
 import { display, palette, radius, space, useDepth, useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import { stamp } from "@/lib/homebase/format";
-import type { User } from "@/lib/homebase/types";
 
 export function Icon({ name, size = 22, color }: { name: string; size?: number; color?: string }) {
   const c = useThemeColors();
   return <SymbolView {...symbolProps(name as SFSymbol)} size={size} tintColor={color ?? c.mutedForeground} />;
 }
 
-/** A person: their initials on their own colour. */
+/** A person: their portrait where the app has one (the example members), otherwise their initials on their own colour. */
 export function Avatar({ user, size = 36 }: { user: User; size?: number }) {
+  const portrait = portraitOf(user);
+  if (portrait) {
+    return <Image accessibilityLabel={user.name} source={portrait} contentFit="cover" style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: user.color }} />;
+  }
   return (
     <View
       accessibilityLabel={user.name}
@@ -36,6 +48,14 @@ export function Avatar({ user, size = 36 }: { user: User; size?: number }) {
 /** The household's number, as on the door: ink navy with the numerals in the display face. */
 export function Plate({ number, size = 48 }: { number: string; size?: number }) {
   const short = number.length <= 2;
+  // A household known by its name alone has no number to show.
+  if (!number) {
+    return (
+      <View className="items-center justify-center bg-primary" style={{ width: size, height: size, borderRadius: Math.round(size * 0.24) }}>
+        <Icon name="house.fill" size={size * 0.5} color={palette.light.primaryForeground} />
+      </View>
+    );
+  }
   return (
     <View
       accessibilityLabel={`Number ${number}`}
@@ -144,9 +164,13 @@ export function Answer({ yes, no, onYes, onNo, subject }: { yes: string; no: str
   );
 }
 
-/** A tick box, 44 pt to the touch. */
-export function Check({ done, onPress, label }: { done: boolean; onPress: () => void; label: string }) {
+/**
+ * A tick box, 44 pt to the touch. `square` fills ink navy when ticked; `round` is an open circle that becomes a green
+ * square tick when done.
+ */
+export function Check({ done, onPress, label, shape = "square" }: { done: boolean; onPress: () => void; label: string; shape?: "square" | "round" }) {
   const c = useThemeColors();
+  const round = shape === "round";
   const reduce = useReduceMotion();
   // The tick settles in over 180 ms; with reduced motion it simply appears.
   const filled = useSharedValue(done ? 1 : 0);
@@ -163,9 +187,9 @@ export function Check({ done, onPress, label }: { done: boolean; onPress: () => 
       onPress={onPress}
       className="h-[44px] w-[44px] items-center justify-center active:opacity-60"
     >
-      <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: c.mutedForeground }}>
-        <Animated.View style={[{ position: "absolute", top: -1.5, left: -1.5, width: 24, height: 24, borderRadius: 7, backgroundColor: c.primary, alignItems: "center", justifyContent: "center" }, fill]}>
-          <Icon name="checkmark" size={16} color={c.primaryForeground} />
+      <View style={{ width: 24, height: 24, borderRadius: round ? 12 : 6, borderWidth: 1.5, borderColor: c.mutedForeground }}>
+        <Animated.View style={[{ position: "absolute", top: -1.5, left: -1.5, width: 24, height: 24, borderRadius: 6, backgroundColor: round ? c.success : c.primary, alignItems: "center", justifyContent: "center" }, fill]}>
+          <Icon name="checkmark" size={16} color={round ? c.background : c.primaryForeground} />
         </Animated.View>
       </View>
     </Pressable>
@@ -177,14 +201,17 @@ export function Line({ inset = space.margin }: { inset?: number }) {
   return <View className="h-hairline bg-foreground/[0.12]" style={{ marginLeft: inset }} />;
 }
 
-/** A row that opens something. */
-export function NavRow({ icon, label, detail, onPress }: { icon: string; label: string; detail?: string; onPress: () => void }) {
+/** A row that opens something: an icon, a label, an optional line under it or value beside it, and a chevron. */
+export function NavRow({ icon, label, detail, sub, onPress, lead }: { icon?: string; label: string; detail?: string; sub?: string; onPress: () => void; lead?: ReactNode }) {
   const c = useThemeColors();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} className="min-h-[56px] flex-row items-center gap-item px-margin active:bg-secondary">
-      <Icon name={icon} size={22} color={c.primary} />
-      <Text className="flex-1 text-[17px] leading-[22px] text-foreground">{label}</Text>
-      {detail ? <Text className="text-[15px] text-muted-foreground">{detail}</Text> : null}
+    <Pressable accessibilityRole="button" accessibilityLabel={[label, sub, detail].filter(Boolean).join(". ")} onPress={onPress} className="min-h-[60px] flex-row items-center gap-item px-inset py-stack active:bg-secondary">
+      {lead ?? (icon ? <Icon name={icon} size={22} color={c.primary} /> : null)}
+      <View className="flex-1">
+        <Text className="text-[17px] leading-[22px] text-foreground">{label}</Text>
+        {sub ? <Text className="text-[13px] leading-[18px] text-label">{sub}</Text> : null}
+      </View>
+      {detail ? <Text className="text-[15px] font-semibold text-foreground">{detail}</Text> : null}
       <Icon name="chevron.right" size={20} />
     </Pressable>
   );
@@ -231,29 +258,15 @@ export function Choice<T extends string | number>({ options, value, onChange, la
   );
 }
 
-/** Bottom room a tab screen's scroll needs: the floating bar in Quick view, a little air on the phone. */
+/** Bottom room a tab screen's scroll needs above the tab bar, which sits under the content on every platform. */
 export function useTabBottom(): number {
-  return useTabBarClearance() + space.group;
+  return space.group;
 }
 
-/** The native bar and large title for a tab's own stack. */
+/** A tab's own stack. Each tab screen draws its header itself (`ScreenHeader`), so the native bar is off. */
 export function TabStack({ title }: { title: string }) {
   const c = useThemeColors();
-  return (
-    <Stack
-      screenOptions={{
-        ...platformStackOptions,
-        headerShown: true,
-        headerLargeTitleEnabled: true,
-        headerShadowVisible: false,
-        title,
-        headerStyle: Platform.OS === "web" ? { backgroundColor: c.background } : undefined,
-        headerTitleStyle: { fontFamily: display.bold, color: c.primary },
-        headerLargeTitleStyle: { fontFamily: display.heavy, color: c.primary },
-        contentStyle: { backgroundColor: c.background },
-      }}
-    />
-  );
+  return <Stack screenOptions={{ headerShown: false, title, contentStyle: { backgroundColor: c.background } }} />;
 }
 
 /** Shown in place of a household screen when the person belongs to no household. */
@@ -318,4 +331,221 @@ export function Steps({ steps }: { steps: { label: string; detail?: string; done
       ))}
     </View>
   );
+}
+
+// ---------- the app's own header, menu, tabs and actions ----------
+
+export type MenuAction = { label: string; onPress: () => void; destructive?: boolean };
+
+/**
+ * An overflow menu: three dots that open a short list beside them. Drawn by the app itself so it looks and behaves
+ * the same on the phone and in Quick view, and never sits under the rows that follow it.
+ */
+export function Menu({ label, actions, color, icon = "ellipsis.vertical" }: { label: string; actions: MenuAction[]; color?: string; icon?: string }) {
+  const c = useThemeColors();
+  const win = useWindowDimensions();
+  const anchor = useRef<ViewInstance>(null);
+  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
+  const height = actions.length * 48 + 16;
+  const open = () => {
+    tick();
+    anchor.current?.measureInWindow((x, y, w, h) => {
+      const below = y + h + height < win.height - 24;
+      setAt({ top: below ? y + h - 6 : Math.max(24, y - height + 6), right: Math.max(8, win.width - (x + w)) });
+    });
+  };
+  const close = () => setAt(null);
+  return (
+    <>
+      <Pressable ref={anchor} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: Boolean(at) }} onPress={open} className="h-[44px] w-[44px] items-center justify-center active:opacity-60">
+        <Icon name={icon} size={22} color={color ?? c.foreground} />
+      </Pressable>
+      <Modal transparent visible={Boolean(at)} animationType="fade" onRequestClose={close}>
+        <Pressable accessibilityLabel="Close menu" onPress={close} style={StyleSheet.absoluteFill} />
+        {at ? (
+          <View accessibilityRole="menu" className="rounded-card bg-card py-stack" style={{ position: "absolute", top: at.top, right: at.right, minWidth: 220, maxWidth: win.width - 16, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, boxShadow: "0 10px 30px rgba(12,18,40,0.20)" }}>
+            {actions.map((a) => (
+              <Pressable
+                key={a.label}
+                accessibilityRole="menuitem"
+                onPress={() => {
+                  close();
+                  a.onPress();
+                }}
+                className="min-h-[48px] justify-center px-inset active:bg-secondary"
+              >
+                <Text className={cn("text-[17px] leading-[22px]", a.destructive ? "text-destructive" : "text-foreground")}>{a.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+      </Modal>
+    </>
+  );
+}
+
+function BackButton({ onPress, label, icon = "arrow.left", color }: { onPress: () => void; label: string; icon?: string; color?: string }) {
+  const c = useThemeColors();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} className="h-[44px] w-[44px] items-center justify-center active:opacity-60">
+      <Icon name={icon} size={24} color={color ?? c.foreground} />
+    </Pressable>
+  );
+}
+
+/**
+ * The header every screen shares: a back arrow top left, an overflow menu top right, and the screen's large title
+ * under them. On a tab's own screen the arrow returns to Today.
+ */
+export function ScreenHeader({ title, back = "today", actions, right }: { title?: string; back?: "today" | "back" | null; actions?: MenuAction[]; right?: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View className="bg-background" style={{ paddingTop: insets.top }}>
+      <View className="h-[48px] flex-row items-center justify-between px-[8px]">
+        {back ? <BackButton label={back === "today" ? "Back to Today" : "Back"} onPress={() => (back === "today" ? router.navigate("/") : router.back())} /> : <View className="w-[44px]" />}
+        <View className="flex-row items-center">
+          {right}
+          {actions?.length ? <Menu label="More" actions={actions} /> : null}
+        </View>
+      </View>
+      {title ? (
+        <Text accessibilityRole="header" className="px-margin pb-item font-display-heavy text-[28px] leading-[34px] text-foreground">
+          {title}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** The same header for screens opened on top of a tab; a sheet gets a compact one with a close mark. */
+export function StackHeader({ options, back, navigation }: NativeStackHeaderProps) {
+  const c = useThemeColors();
+  const insets = useSafeAreaInsets();
+  const right = options.headerRight?.({ tintColor: c.foreground, canGoBack: Boolean(back) });
+  const title = typeof options.title === "string" ? options.title : "";
+  if (options.presentation === "formSheet") {
+    return (
+      <View className="flex-row items-center gap-inline bg-background px-[8px] pb-inline pt-item">
+        <BackButton label="Close" icon="xmark" onPress={navigation.goBack} />
+        <Text accessibilityRole="header" numberOfLines={1} className="flex-1 font-display text-[22px] leading-[28px] text-foreground">
+          {title}
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <View className="bg-background" style={{ paddingTop: insets.top }}>
+      <View className="h-[48px] flex-row items-center justify-between px-[8px]">
+        {back ? <BackButton label="Back" onPress={navigation.goBack} /> : <View className="w-[44px]" />}
+        <View className="flex-row items-center">{right}</View>
+      </View>
+      {title ? (
+        <Text accessibilityRole="header" className="px-margin pb-item font-display-heavy text-[28px] leading-[34px] text-foreground">
+          {title}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** Tabs within a screen: plain labels with a line under the chosen one. */
+export function UnderlineTabs<T extends string>({ options, value, onChange }: { options: { label: string; value: T }[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <View accessibilityRole="tablist" className="flex-row gap-[24px] border-b-hairline border-foreground/[0.12] px-margin">
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            onPress={() => {
+              if (!on) tick();
+              onChange(o.value);
+            }}
+            className="min-h-[44px] min-w-[44px] justify-center active:opacity-60"
+          >
+            <Text className={cn("text-[15px] leading-[20px]", on ? "font-bold text-primary" : "text-muted-foreground")}>{o.label}</Text>
+            <View className={cn("absolute bottom-0 left-0 right-0 h-[2px] rounded-full", on ? "bg-primary" : "bg-transparent")} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Filter tabs as pills with a live count: the chosen one is filled ink navy. */
+export function PillTabs<T extends string>({ options, value, onChange }: { options: { label: string; value: T; count?: number }[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <View accessibilityRole="tablist" className="flex-row gap-stack px-margin">
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={o.count ? `${o.label} ${o.count}` : o.label}
+            onPress={() => {
+              if (!on) tick();
+              onChange(o.value);
+            }}
+            className={cn("min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-[6px] rounded-full border-hairline px-[18px] active:opacity-70", on ? "border-primary bg-primary" : "border-foreground/[0.14] bg-card")}
+          >
+            <Text className={cn("text-[15px] leading-[20px]", on ? "font-bold text-primary-foreground" : "font-semibold text-foreground")}>{o.label}</Text>
+            {o.count ? <Text className={cn("text-[15px] leading-[20px]", on ? "font-bold text-primary-foreground" : "text-muted-foreground")}>{o.count}</Text> : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The screen's one create action: an ink navy circle above the tab bar. */
+export function Fab({ label, onPress }: { label: string; onPress: () => void }) {
+  const c = useThemeColors();
+  useToastClearance(56 + space.inset);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      className="absolute items-center justify-center rounded-full bg-primary active:opacity-80"
+      style={{ right: space.margin, bottom: space.inset, width: 56, height: 56, boxShadow: "0 6px 16px rgba(22,32,64,0.28)" }}
+    >
+      <Icon name="plus" size={28} color={c.primaryForeground} />
+    </Pressable>
+  );
+}
+
+/** A soft white card that groups a few rows. */
+export function Card({ children, className }: { children: ReactNode; className?: string }) {
+  const depth = useDepth();
+  return (
+    <View className={cn("mx-inset overflow-hidden rounded-card bg-card", className)} style={depth}>
+      {children}
+    </View>
+  );
+}
+
+/**
+ * How screens change data. `change` is for the person's own action and offers an Undo of that action alone;
+ * `record` is for an answer given to someone else, which stays on the record with no Undo.
+ */
+export function useChange() {
+  const toast = useToast();
+  return {
+    change(message: string, fn: (s: State) => State): boolean {
+      tick();
+      const { undo, changed } = act(fn);
+      if (changed) toast.show({ message, action: { label: "Undo", onPress: undo } });
+      return changed;
+    },
+    record(message: string, fn: (s: State) => State): boolean {
+      tick();
+      const { changed } = act(fn);
+      if (changed) toast.show({ message });
+      return changed;
+    },
+  };
 }

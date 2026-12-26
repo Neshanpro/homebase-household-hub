@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, View } from "react-native";
+import { Text } from "@/components/hb/Text";
 
 import { Appreciate, Avatar, Icon, Line, NavRow, NoHouse, Plate, SectionTitle, useTabBottom } from "@/components/hb/ui";
 import { Button } from "@/components/ui/Button";

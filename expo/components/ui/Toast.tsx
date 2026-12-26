@@ -1,6 +1,7 @@
 import { type SFSymbol, SymbolView } from "expo-symbols";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/hb/Text";
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
