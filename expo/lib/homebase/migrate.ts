@@ -5,7 +5,7 @@ import type { Commitment, CommitmentEvent, Offer, OfferDispute, OfferNegotiation
 // responsibility, offer, promise, thank-you and agreement that was saved comes through, and each field that is
 // new gets an explicit starting value here.
 
-export const CURRENT = 6;
+export const CURRENT = 7;
 
 type Rec = Record<string, unknown>;
 const isRec = (x: unknown): x is Rec => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -141,19 +141,31 @@ export function valid(s: State): boolean {
   return true;
 }
 
+/** The example person's name before version 7. It was a real person's name, so the examples now use a made-up one. */
+const OLD_EXAMPLE_NAME = "Neshan";
+const EXAMPLE_NAME = "Rowan Ellis";
+
 /**
- * Version 6. A household is known by its name alone, so a door number kept apart before now is folded into the
- * name and nothing shown changes. The data says what it is: everything saved before version 6 came from the
- * examples, so it is the demo. A disagreement that was left open when one of its two people left the household
- * is closed as unresolved, at the time they left, and is never recorded as agreed.
+ * Version 7, from any earlier version (version 6 was the same shape and was only ever saved by a test build).
+ * - A household is known by its name alone, so a door number kept apart before is folded into the name and
+ *   nothing shown changes.
+ * - The data says what it is: everything saved before version 6 came from the examples, so it is the demo.
+ * - The example person still carrying the old example name gets the made-up one; a name the person typed
+ *   themselves is left alone.
+ * - A disagreement left open when one of its two people left the household is closed as unresolved, at the time
+ *   they left, and is never recorded as agreed.
  */
-function toV6(s: State, raw: Rec): State {
-  const before = raw.v !== CURRENT;
+function toV7(s: State, raw: Rec): State {
   const households = (raw.households as Rec[]).map((h) => {
     const { number, ...rest } = h;
-    return { ...rest, name: before && str(number) ? `${number} ${String(h.name)}` : String(h.name) } as unknown as State["households"][number];
+    return { ...rest, name: str(number) ? `${number} ${String(h.name)}` : String(h.name) } as unknown as State["households"][number];
   });
-  if (!before) return { ...s, households, workspace: raw.workspace as State["workspace"] };
+  const workspace: State["workspace"] = raw.workspace === "account" ? "account" : "demo";
+  const users = s.users.map((u) => {
+    if (workspace !== "demo") return u;
+    if (u.id === "u-asha" && u.name === OLD_EXAMPLE_NAME) return { ...u, name: EXAMPLE_NAME, initials: "RE" };
+    return u.about.includes(`${OLD_EXAMPLE_NAME}'s partner`) ? { ...u, about: u.about.replace(`${OLD_EXAMPLE_NAME}'s partner`, "Rowan's partner") } : u;
+  });
   const leftAt = (userId: string | undefined, householdId: string): number | undefined => {
     if (!userId || s.memberships.some((m) => m.userId === userId && m.householdId === householdId && !m.leftAt)) return undefined;
     const stays = s.memberships.filter((m) => m.userId === userId && m.householdId === householdId && m.leftAt);
@@ -161,7 +173,8 @@ function toV6(s: State, raw: Rec): State {
   };
   return {
     ...s,
-    workspace: "demo",
+    workspace,
+    users,
     households,
     offers: s.offers.map((o) => (o.closedAt && o.disputes.some((d) => !d.resolvedAt && !d.closedAt) ? { ...o, disputes: o.disputes.map((d) => (d.resolvedAt || d.closedAt ? d : { ...d, closedAt: o.closedAt, closedBecause: "departed" as const })) } : o)),
     commitments: s.commitments.map((c) => {
@@ -179,7 +192,7 @@ function toV6(s: State, raw: Rec): State {
 function read(raw: unknown): State | null {
   if (!isRec(raw)) return null;
   const v = raw.v;
-  if (v !== 1 && v !== 2 && v !== 3 && v !== 4 && v !== 5 && v !== CURRENT) return null;
+  if (v !== 1 && v !== 2 && v !== 3 && v !== 4 && v !== 5 && v !== 6 && v !== CURRENT) return null;
   if (!str(raw.meId)) return null;
   if (raw.activeHouseholdId !== null && !str(raw.activeHouseholdId)) return null;
   if (!rows(raw.users, "id", "name") || !rows(raw.households, "id", "name") || !rows(raw.memberships, "id", "userId", "householdId", "role")) return null;
@@ -193,8 +206,10 @@ function read(raw: unknown): State | null {
   }
   if (raw.offerMarks !== undefined && !rows(raw.offerMarks, "offerId", "userId", "kind")) return null;
   // From version 5 on these lists are always saved: their absence means the save is damaged, not old.
-  if ((v === 5 || v === CURRENT) && !(Array.isArray(raw.offerMarks) && Array.isArray(raw.templates) && Array.isArray(raw.proposals) && Array.isArray(raw.taskChanges))) return null;
-  if (v === CURRENT && raw.workspace !== "demo" && raw.workspace !== "account") return null;
+  if ((v === 5 || v === 6 || v === CURRENT) && !(Array.isArray(raw.offerMarks) && Array.isArray(raw.templates) && Array.isArray(raw.proposals) && Array.isArray(raw.taskChanges))) return null;
+  if ((v === 6 || v === CURRENT) && raw.workspace !== "demo" && raw.workspace !== "account") return null;
+  // Data already in the current shape is checked and handed back as it is: nothing is rebuilt or defaulted.
+  if (v === CURRENT) return valid(raw as unknown as State) ? (raw as unknown as State) : null;
 
   const base = raw as unknown as State;
   const shaped: State = {
@@ -220,7 +235,7 @@ function read(raw: unknown): State | null {
     agreements: base.agreements.map((a) => ({ ...a, history: Array.isArray(a.history) ? a.history : [] })),
     proposals: base.proposals ?? [],
   };
-  const next = toV6(shaped, raw);
+  const next = toV7(shaped, raw);
   return valid(next) ? next : null;
 }
 

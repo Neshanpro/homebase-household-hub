@@ -244,7 +244,7 @@ export function seed(now: number = Date.now()): State {
       ],
   }));
   // The coming days are made from the templates exactly as they are on any later launch.
-  const state: State = materialise({ v: 6, workspace: "demo", meId: ME, activeHouseholdId: CALDER, users, households, memberships, templates, tasks, taskChanges: [], offers, offerMarks: [], commitments, thanks, agreements, proposals }, today);
+  const state: State = materialise({ v: 7, workspace: "demo", meId: ME, activeHouseholdId: CALDER, users, households, memberships, templates, tasks, taskChanges: [], offers, offerMarks: [], commitments, thanks, agreements, proposals }, today);
   const nextHall = state.tasks.find((t) => t.templateId === "r-hall" && t.day > today);
   return {
     ...state,

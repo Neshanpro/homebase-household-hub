@@ -296,7 +296,7 @@ export interface Agreement {
 }
 
 export interface State {
-  v: 6;
+  v: 7;
   /**
    * What this data is. "demo" is the example household, made only by Explore demo and kept on this phone.
    * "account" is a real person's own data, which starts empty: no example household is ever put into it.

@@ -9,7 +9,7 @@ export const NOBODY: User = { id: "u-none", name: "", initials: "", color: "#9DB
  */
 export function emptyState(user: User = NOBODY, workspace: State["workspace"] = "demo"): State {
   return {
-    v: 6, workspace, meId: user.id, activeHouseholdId: null, users: [user], households: [], memberships: [], templates: [], tasks: [], taskChanges: [],
+    v: 7, workspace, meId: user.id, activeHouseholdId: null, users: [user], households: [], memberships: [], templates: [], tasks: [], taskChanges: [],
     offers: [], offerMarks: [], commitments: [], thanks: [], agreements: [], proposals: [],
   };
 }

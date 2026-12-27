@@ -1,8 +1,10 @@
 import { router } from "expo-router";
+import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { Text } from "@/components/hb/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { confirm } from "@/components/hb/Confirm";
 import { Avatar, Card, Line, NavRow, NoHouse, Plate, SectionTitle } from "@/components/hb/ui";
 import { MenuButton } from "@/components/native";
 import { Button } from "@/components/ui/Button";
@@ -10,7 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import { firstName, monthYear } from "@/lib/homebase/format";
 import { useHouse } from "@/lib/homebase/hooks";
 import { newInviteCode, removeMember, setRole } from "@/lib/homebase/logic";
-import { act, resetDemo } from "@/lib/homebase/store";
+import { act, resetDemo, useStatus } from "@/lib/homebase/store";
 import { readable } from "@/lib/layout";
 import { display, useThemeColors } from "@/lib/theme";
 
@@ -19,6 +21,8 @@ export default function Admin() {
   const insets = useSafeAreaInsets();
   const c = useThemeColors();
   const toast = useToast();
+  const { saving } = useStatus();
+  const [busy, setBusy] = useState(false);
 
   if (!household) return <NoHouse />;
 
@@ -123,27 +127,40 @@ export default function Admin() {
         <NavRow icon="house" label="Your households" sub="Switch, join, start or leave a household" onPress={() => router.push("/households")} />
       </Card>
 
-      <SectionTitle>Example data</SectionTitle>
+      <SectionTitle>Demo data</SectionTitle>
       <Text className="px-margin text-[15px] leading-[20px] text-muted-foreground">
-        The people, responsibilities, offers and promises in this app are examples, kept on this phone only.
+        This is the demo: the people, responsibilities, offers and promises are examples, kept on this phone only.{" "}
+        {saving === "saving" ? "Saving…" : saving === "error" ? "Your last change isn't saved yet." : "Everything is saved on this phone."}
       </Text>
+      <Card className="mt-item">
+        <NavRow icon="doc.text" label="Saved copies" sub="Safety copies and data from earlier versions" onPress={() => router.push("/copies")} />
+      </Card>
       <View className="flex-row flex-wrap gap-stack px-margin pt-item">
         <Button
           variant="tinted"
-          onPress={() => {
-            void resetDemo().then((r) =>
-              toast.show({
-                message:
-                  r === "done"
-                    ? "Examples put back. What was here before is kept as a safety copy on this phone."
-                    : r === "noCopy"
-                      ? "Nothing was changed: a safety copy couldn't be made first."
-                      : "The examples are showing, but couldn't be saved on this phone.",
-              }),
-            );
+          disabled={busy}
+          onPress={async () => {
+            const ok = await confirm({
+              title: "Start the demo again?",
+              body: "This replaces the demo on this phone, every household in it and everything you changed, with fresh examples. A safety copy of what is here now is made and checked first; you can open it again from Saved copies. Only the demo is replaced.",
+              confirm: "Start again",
+              destructive: true,
+            });
+            if (!ok) return;
+            setBusy(true);
+            const r = await resetDemo();
+            setBusy(false);
+            toast.show({
+              message:
+                r === "done"
+                  ? "Demo started again. What was here before is kept under Saved copies."
+                  : r === "noCopy"
+                    ? "Nothing was changed: a safety copy couldn't be made first."
+                    : "The fresh demo is showing, but couldn't be saved on this phone yet.",
+            });
           }}
         >
-          Start the examples again
+          Start the demo again
         </Button>
       </View>
     </ScrollView>

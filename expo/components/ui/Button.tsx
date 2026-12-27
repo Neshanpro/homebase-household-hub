@@ -6,7 +6,7 @@ import { Text } from "./Text";
 
 interface ButtonProps extends PressableProps {
   // Use tinted for secondary actions, not outline.
-  variant?: "default" | "tinted" | "ghost" | "quiet";
+  variant?: "default" | "tinted" | "ghost" | "quiet" | "danger";
   children: string;
 }
 
@@ -19,6 +19,8 @@ const variantStyles = {
   ghost: "active:bg-secondary",
   // A neutral second choice beside a primary action ("Not now").
   quiet: "bg-secondary active:bg-border",
+  // The confirming answer to a question about something that cannot be put back.
+  danger: "bg-destructive active:bg-destructive/90",
 };
 
 const textVariantStyles = {
@@ -26,11 +28,12 @@ const textVariantStyles = {
   tinted: "font-semibold text-primary",
   ghost: "font-semibold text-primary",
   quiet: "font-semibold text-foreground",
+  danger: "font-semibold text-destructive-foreground",
 };
 
-export function Button({ variant = "default", children, className, ...props }: ButtonProps) {
+export function Button({ variant = "default", children, className, disabled, ...props }: ButtonProps) {
   return (
-    <Pressable accessibilityRole="button" className={cn(baseStyles, variantStyles[variant], className)} {...props}>
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled: Boolean(disabled) }} disabled={disabled} className={cn(baseStyles, variantStyles[variant], disabled && "opacity-50", className)} {...props}>
       <Text className={textVariantStyles[variant]}>{children}</Text>
     </Pressable>
   );

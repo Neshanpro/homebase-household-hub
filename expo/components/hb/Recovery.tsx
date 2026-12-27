@@ -1,9 +1,12 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Text } from "@/components/hb/Text";
 import { Button } from "@/components/ui/Button";
+
+import { confirm } from "./Confirm";
+import { Copies } from "./Copies";
 import { enterDemo, resetDemo, retryLoad, retrySave, useStatus } from "@/lib/homebase/store";
 
 /**
@@ -40,6 +43,15 @@ export function Recovery() {
   const startDemo = () =>
     run(async () => {
       if (storage === "ready") return (await enterDemo()) ? "" : "The demo is open, but couldn't be saved on this phone.";
+      const ok = await confirm({
+        title: "Start the demo again?",
+        body: problem?.copy
+          ? "The demo starts again from fresh examples. The data that couldn't be opened stays where it is, and the checked safety copy of it is kept."
+          : "The demo starts again from fresh examples, but only if a safety copy of what is saved can be made and checked first. If it can't, nothing is changed.",
+        confirm: "Start again",
+        destructive: true,
+      });
+      if (!ok) return "";
       const r = await resetDemo();
       return r === "done" ? "" : r === "noCopy" ? "Nothing was changed: a safety copy of what is saved couldn't be made first." : "The demo is open, but couldn't be saved on this phone.";
     });
@@ -72,6 +84,12 @@ export function Recovery() {
           </Text>
         ) : null}
       </View>
+      {storage === "unreadable" ? (
+        <ScrollView className="my-item flex-1" contentContainerStyle={{ gap: 12 }}>
+          <Text className="text-[15px] font-semibold leading-[20px] text-foreground">Other copies on this phone</Text>
+          <Copies />
+        </ScrollView>
+      ) : null}
       {storage === "loading" ? null : (
         <View className="gap-stack">
           {storage === "ready" ? null : (

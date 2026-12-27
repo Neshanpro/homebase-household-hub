@@ -235,7 +235,7 @@ export function seed(now: number = Date.now()): State {
         ...(c.missedAt ? [{ at: c.missedAt, byId: c.userId, kind: "missed" as const }] : []),
       ],
   }));
-  let state: State = { v: 6, workspace: "demo", offerMarks: [], meId: ME, activeHouseholdId: CALDER, users, households, memberships, templates, tasks, taskChanges: [], offers, commitments, thanks, agreements, proposals };
+  let state: State = { v: 7, workspace: "demo", offerMarks: [], meId: ME, activeHouseholdId: CALDER, users, households, memberships, templates, tasks, taskChanges: [], offers, commitments, thanks, agreements, proposals };
   // The coming days are made from the templates exactly as they are on any later launch.
   state = materialise(state, today);
   const nextHall = state.tasks.find((t) => t.templateId === "r-hall" && t.day > today);

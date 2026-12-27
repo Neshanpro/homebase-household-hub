@@ -15,6 +15,7 @@ import { isEmbeddedWeb, LovablePreviewSafeArea } from "../components/lovable-pre
 import { LovablePreviewTextSelection } from "../components/lovable-preview-text-selection";
 import { LovableSimulatorGuard } from "../components/lovable-simulator-guard";
 import { platformStackOptions } from "../components/native/stackOptions";
+import { ConfirmHost } from "../components/hb/Confirm";
 import { Recovery } from "../components/hb/Recovery";
 import { StackHeader } from "../components/hb/ui";
 import { onStaleUndo } from "../lib/homebase/store";
@@ -148,6 +149,7 @@ export default function RootLayout() {
                     <Stack.Screen name="availability" options={{ headerShown: true, title: "Availability" }} />
                     <Stack.Screen name="activity" options={{ headerShown: true, title: "Recent activity" }} />
                     <Stack.Screen name="appreciation" options={{ headerShown: true, title: "Appreciation" }} />
+                    <Stack.Screen name="copies" options={{ headerShown: true, title: "Saved copies" }} />
                     <Stack.Screen
                       name="add"
                       options={({ route }) => ({
@@ -161,6 +163,7 @@ export default function RootLayout() {
                   </Stack>
                 </ExpandHost>
                 <Recovery />
+                <ConfirmHost />
                 <StaleUndo />
                 <ToastHost />
               </ThemeProvider>
