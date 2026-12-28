@@ -45,9 +45,15 @@ describe("data saved by an earlier version", () => {
   test("the first version's data is all kept, with stated defaults for what is new", () => {
     const old = v1();
     const s = migrate(JSON.parse(JSON.stringify(old)))!;
-    expect(s.v).toBe(5);
+    expect(s.v).toBe(7);
     expect(s.users).toEqual(old.users);
-    expect(s.households).toEqual(old.households);
+    // A household is known by its name alone: the door number kept apart before is folded into it, nothing else changes.
+    expect(s.households).toEqual([
+      { id: "h-1", name: "14 Calder Street", inviteCode: "CALDER-14", createdAt: 1 },
+      { id: "h-2", name: "3 Fenwick Road", inviteCode: "FEN-3", createdAt: 1 },
+    ]);
+    // Everything saved before accounts existed came from the examples.
+    expect(s.workspace).toBe("demo");
     expect(s.memberships).toEqual(old.memberships);
     expect(s.thanks).toEqual(old.thanks);
     expect(s.activeHouseholdId).toBe("h-1");
@@ -98,7 +104,7 @@ describe("data saved by an earlier version", () => {
       commitments: base.commitments.map((c: Record<string, unknown>) => ({ ...c, events: undefined })),
     };
     const s = migrate(JSON.parse(JSON.stringify(v2)))!;
-    expect(s.v).toBe(5);
+    expect(s.v).toBe(7);
     for (const key of ["users", "households", "memberships", "templates", "thanks", "agreements", "proposals"] as const) expect(s[key]).toEqual(base[key]);
     expect(s.tasks.length).toBe(base.tasks.length);
     expect(s.tasks.filter((t) => t.doneAt).length).toBe(base.tasks.filter((t: { doneAt?: number }) => t.doneAt).length);
@@ -124,14 +130,108 @@ describe("data saved by an earlier version", () => {
     const base = JSON.parse(JSON.stringify(seed(NOW)));
     const v3 = { ...base, v: 3, offers: base.offers.map((o: { disputes: { responses: Record<string, unknown>[] }[] }) => ({ ...o, disputes: o.disputes.map((d) => ({ ...d, responses: d.responses.map(({ outcome: _o, ...r }) => r) })) })) };
     const s = migrate(JSON.parse(JSON.stringify(v3)))!;
-    expect(s.v).toBe(5);
-    expect(s).toEqual({ ...base, v: 5 });
+    expect(s.v).toBe(7);
+    expect(s).toEqual({ ...base, v: 7 });
     expect(L.openDispute(s.offers.find((o) => o.id === "o-11")!)!.responses).toEqual([{ userId: "u-bea", at: expect.any(Number), outcome: "received" }]);
   });
 
   test("current data passes through unchanged", () => {
     const s = seed(NOW);
     expect(migrate(s)).toBe(s);
+  });
+
+  test("the fourth version's data gains an empty list of offer marks and loses nothing", () => {
+    const base = JSON.parse(JSON.stringify(seed(NOW)));
+    const { offerMarks: _m, workspace: _w, ...rest } = base;
+    const s = migrate({ ...rest, v: 4 })!;
+    expect(s).toEqual({ ...base, v: 7, offerMarks: [], workspace: "demo" });
+  });
+
+  test("the fifth version's data keeps its offer marks, folds the door number into the name and becomes the demo", () => {
+    const base = JSON.parse(JSON.stringify(seed(NOW)));
+    const { workspace: _w, ...rest } = base;
+    const marks = [{ offerId: base.offers[0].id, userId: base.meId, kind: "saved" }];
+    const v5 = { ...rest, v: 5, offerMarks: marks, households: base.households.map((h: { id: string; name: string }, i: number) => (i === 0 ? { ...h, name: "Calder Street", number: "14" } : h)) };
+    const s = migrate(JSON.parse(JSON.stringify(v5)))!;
+    expect(s.v).toBe(7);
+    expect(s.workspace).toBe("demo");
+    expect(s.offerMarks).toEqual(marks);
+    expect(s.households[0]).toEqual({ ...base.households[0], name: "14 Calder Street" });
+    expect("number" in s.households[0]).toBe(false);
+    for (const key of ["memberships", "templates", "tasks", "taskChanges", "offers", "commitments", "thanks", "agreements", "proposals"] as const) expect(s[key]).toEqual(base[key]);
+  });
+
+  test("the sixth version's data keeps what it says it is", () => {
+    const base = JSON.parse(JSON.stringify(seed(NOW)));
+    expect(migrate({ ...base, v: 6 })).toEqual(base);
+    expect(migrate({ ...base, v: 6, workspace: "account" })!.workspace).toBe("account");
+    // From version 6 on the data must say what it is: without that it is damaged, not old.
+    expect(migrate({ ...base, v: 6, workspace: undefined })).toBeNull();
+  });
+
+  test("the example person's old name becomes the made-up one, and a name someone typed is left alone", () => {
+    const base = JSON.parse(JSON.stringify(seed(NOW)));
+    const named = (name: string, about = "") => ({ ...base, v: 5, workspace: undefined, users: [{ id: "u-asha", name, initials: "N", color: "#000", about, since: 1 }, ...base.users.filter((u: { id: string }) => u.id !== "u-asha")] });
+    const renamed = migrate(named("Neshan"))!.users.find((u) => u.id === "u-asha")!;
+    expect(renamed).toMatchObject({ id: "u-asha", name: "Rowan Ellis", initials: "RE" });
+    expect(migrate(named("Neshan P"))!.users.find((u) => u.id === "u-asha")!.name).toBe("Neshan P");
+    expect(migrate(named("Sam"))!.users.find((u) => u.id === "u-asha")!.name).toBe("Sam");
+  });
+
+  test("a disagreement left open by someone who had already left is closed as unresolved, never as agreed", () => {
+    const base = JSON.parse(JSON.stringify(seed(NOW)));
+    const gone = base.memberships.find((m: { userId: string; householdId: string }) => m.userId === "u-kofi" && m.householdId === base.activeHouseholdId);
+    const v5 = {
+      ...base,
+      v: 5,
+      workspace: undefined,
+      memberships: base.memberships.map((m: { id: string }) => (m.id === gone.id ? { ...m, leftAt: 5000 } : m)),
+      commitments: [
+        ...base.commitments,
+        { id: "c-stuck", householdId: base.activeHouseholdId, userId: "u-kofi", text: "Fix the latch", due: "2026-12-01", createdAt: 10, keptAt: 20, disputedAt: 30, disputedBy: base.meId, events: [{ at: 20, byId: "u-kofi", kind: "kept" }, { at: 30, byId: base.meId, kind: "disputed" }] },
+      ],
+      offers: [
+        ...base.offers,
+        { id: "o-stuck", householdId: base.activeHouseholdId, fromId: "u-kofi", title: "Lift", createdAt: 10, takenBy: base.meId, takenAt: 11, doneAt: 12, deliveredAt: 13, receiptRefusedAt: 14, negotiations: [], disputes: [{ id: "d-1", openedBy: base.meId, openedAt: 14, reason: "notReceived", responses: [] }], closedAt: 5000, closedBecause: "departed" },
+      ],
+    };
+    const s = migrate(JSON.parse(JSON.stringify(v5)))!;
+    const c = s.commitments.find((x) => x.id === "c-stuck")!;
+    expect(c).toMatchObject({ closedAt: 5000, closedBecause: "departed", keptAt: 20 });
+    expect(c.missedAt).toBeUndefined();
+    expect(c.events.at(-1)).toEqual({ at: 5000, byId: "u-kofi", kind: "closedUnresolved" });
+    expect(c.events.some((e) => e.kind === "resolved")).toBe(false);
+    const d = s.offers.find((x) => x.id === "o-stuck")!.disputes[0];
+    expect(d).toMatchObject({ closedAt: 5000, closedBecause: "departed" });
+    expect(d.resolvedAt).toBeUndefined();
+    expect(d.outcome).toBeUndefined();
+  });
+
+  test("data in the current shape is checked too: a damaged save is refused, not half-shown", () => {
+    const good = () => JSON.parse(JSON.stringify(seed(NOW)));
+    expect(migrate(good())).not.toBeNull();
+    const damaged: ((s: ReturnType<typeof good>) => void)[] = [
+      (s) => (s.workspace = "other"),
+      (s) => (s.activeHouseholdId = "h-nowhere"),
+      (s) => (s.users[0].about = 5),
+      (s) => (s.households[0].inviteCode = ""),
+      (s) => (s.memberships[0].role = "owner"),
+      (s) => (s.memberships[0].availability = "lots"),
+      (s) => (s.templates[0].repeat = null),
+      (s) => (s.tasks[0].status = "maybe"),
+      (s) => (s.offers[0].negotiations = undefined),
+      (s) => (s.offerMarks = [{ offerId: "o-1", userId: "u-asha", kind: "liked" }]),
+      (s) => (s.commitments[0].events = [{ kind: "kept" }]),
+      (s) => (s.thanks[0].message = null),
+      (s) => (s.agreements[0].history = "none"),
+      (s) => (s.proposals[0].votes = [{ userId: "u-bea" }]),
+      (s) => delete s.offerMarks,
+    ];
+    for (const damage of damaged) {
+      const s = good();
+      damage(s);
+      expect(migrate(s)).toBeNull();
+    }
   });
 
   test("data that cannot be read safely is refused, never guessed at", () => {

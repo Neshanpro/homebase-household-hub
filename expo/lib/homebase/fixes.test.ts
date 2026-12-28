@@ -185,7 +185,7 @@ describe("a member's own marks on offers", () => {
   test("data saved before marks existed gets an empty list", () => {
     const { offerMarks: _marks, ...old } = JSON.parse(JSON.stringify(s0()));
     const s = migrate({ ...old, v: 4 })!;
-    expect(s.v).toBe(5);
+    expect(s.v).toBe(7);
     expect(s.offerMarks).toEqual([]);
     expect(s.offers.length).toBe(old.offers.length);
   });
