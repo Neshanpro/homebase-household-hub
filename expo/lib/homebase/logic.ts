@@ -802,6 +802,35 @@ export function withdrawProposal(s: State, id: string, actorId: string, now: num
   return { ...s, proposals: swap(s.proposals, id, { ...p, status: "withdrawn", closedAt: now }) };
 }
 
+// ----- your own profile -----
+
+export const PROFILE_NAME_MAX = 40;
+export const PROFILE_ABOUT_MAX = 160;
+
+/** "Rowan Ellis" gives "RE", "Sam" gives "S": the first letter of the first and last word. */
+export function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  const first = [...words[0]][0] ?? "";
+  const last = words.length > 1 ? ([...words[words.length - 1]][0] ?? "") : "";
+  return (first + last).toUpperCase();
+}
+
+/**
+ * A person changes their own display name and short bio; nobody changes anyone else's. The account's id stays the
+ * same, so everything recorded under it shows the new name. The picture is the initials of the name: there is no
+ * upload. Refused when the name is empty or either text is too long.
+ */
+export function updateProfile(s: State, actorId: string, userId: string, profile: { name: string; about: string }): State {
+  if (actorId !== userId || actorId !== s.meId) return s;
+  const u = s.users.find((x) => x.id === userId);
+  const name = profile.name.trim().replace(/\s+/g, " ");
+  const about = profile.about.trim();
+  if (!u || !name || name.length > PROFILE_NAME_MAX || about.length > PROFILE_ABOUT_MAX) return s;
+  if (u.name === name && u.about === about) return s;
+  return { ...s, users: swap(s.users, userId, { ...u, name, about, initials: initialsOf(name), avatar: "initials" }) };
+}
+
 // ----- membership and settings (admins) -----
 
 /** Tidies what was waiting on someone who is no longer in the household. Finished records are left as they are. */

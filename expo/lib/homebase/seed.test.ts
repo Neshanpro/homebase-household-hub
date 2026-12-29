@@ -9,13 +9,13 @@ const BASE = new Date(2026, 11, 21, 10, 30).getTime();
 const days = Array.from({ length: 7 }, (_, i) => BASE + i * 86_400_000);
 
 describe("the example household", () => {
-  test("is Calder House, with Neshan and Aisha as admins and four members", () => {
+  test("is Calder House, with Rowan and Aisha as admins and four members", () => {
     const s = seed(BASE);
     expect(s.households.find((h) => h.id === CALDER)?.name).toBe("Calder House");
     const members = L.membersOf(s, CALDER);
-    expect(members.map((m) => m.user.name.split(" ")[0]).sort()).toEqual(["Aisha", "Amin", "Neshan", "Tom"]);
+    expect(members.map((m) => m.user.name.split(" ")[0]).sort()).toEqual(["Aisha", "Amin", "Rowan", "Tom"]);
     expect(members.filter((m) => m.membership.role === "admin").map((m) => m.user.id).sort()).toEqual(["u-asha", "u-bea"]);
-    expect(s.users.find((u) => u.id === ME)?.name).toBe("Neshan");
+    expect(s.users.find((u) => u.id === ME)?.name).toBe("Rowan Ellis");
     expect(s.users.find((u) => u.id === "u-bea")?.name.startsWith("Aisha")).toBe(true);
     expect(s.users.find((u) => u.id === "u-kofi")?.name.startsWith("Amin")).toBe(true);
     expect(s.users.find((u) => u.id === "u-tomas")?.name.startsWith("Tom")).toBe(true);
@@ -61,5 +61,9 @@ describe("the example household", () => {
     expect(migrate(JSON.parse(JSON.stringify(s)))).toEqual(JSON.parse(JSON.stringify(s)));
     expect(L.materialise(s, L.dayKey(BASE))).toBe(s);
     expect(new Set(s.tasks.map((t) => t.id)).size).toBe(s.tasks.length);
+  });
+
+  test("uses made-up names only", () => {
+    expect(JSON.stringify(seed(BASE))).not.toContain("Neshan");
   });
 });

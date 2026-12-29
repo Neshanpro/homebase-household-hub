@@ -23,11 +23,11 @@ export function seed(now: number = Date.now()): State {
   };
 
   const users = [
-    { id: ME, name: "Neshan", initials: "N", color: "#9DB2EE", about: "Early riser. Owns the good screwdriver set and waters everything green.", since: now - 640 * DAY },
+    { id: ME, name: "Rowan Ellis", initials: "RE", color: "#9DB2EE", about: "Early riser. Owns the good screwdriver set and waters everything green.", since: now - 640 * DAY },
     { id: "u-tomas", name: "Tom Whitfield", initials: "TW", color: "#E8BE7E", about: "Night shifts at the hospital most weeks. The bike in the hallway is mine, sorry.", since: now - 410 * DAY },
     { id: "u-bea", name: "Aisha Rahman", initials: "AR", color: "#DDA6C6", about: "Works from the back room. Keeps the hallway in order.", since: now - 300 * DAY },
     { id: "u-kofi", name: "Amin Hossain", initials: "AH", color: "#8FCDB4", about: "Chef, so rarely home for dinner and never short of leftovers.", since: now - 190 * DAY },
-    { id: "u-priya", name: "Priya Nair", initials: "PN", color: "#BFB0EA", about: "Neshan's partner. Illustrator, works from the flat above the old bakery.", since: now - 500 * DAY },
+    { id: "u-priya", name: "Priya Nair", initials: "PN", color: "#BFB0EA", about: "Rowan's partner. Illustrator, works from the flat above the old bakery.", since: now - 500 * DAY },
     { id: "u-lena", name: "Lena Fischer", initials: "LF", color: "#B7C68A", about: "Still at Fenwick Road.", since: now - 700 * DAY },
   ];
 
